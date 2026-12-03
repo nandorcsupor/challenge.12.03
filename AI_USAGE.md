@@ -32,7 +32,8 @@ I used AI tools throughout this exercise, as the brief allows. I planned the wor
 
 | Suggestion | Source | Why I rejected it |
 | --- | --- | --- |
-| TODO | TODO | TODO |
+| Treat a closed stdout (`>&-`) as a failed write, because the program exits with 0 although nothing was written | `spec-auditor` | Rust opens `/dev/null` in place of a closed stdout when a program starts, so the write does succeed. A normal `> output.csv` never triggers it, and a workaround would cost more than it gives. |
+| Delete the TODO line above the module map in `README.md`, because the map was already there | `architect` | The section was still a draft. Its TODO stays until the section is finished, and `scripts/ship-check.sh` fails as long as one is left. |
 
 ## Transcripts
 
