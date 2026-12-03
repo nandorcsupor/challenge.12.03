@@ -6,6 +6,7 @@ edition = "2024"
 rust-version = "1.85"
 
 [dependencies]
+csv = "1.4.0"
 rust_decimal = { version = "1.43.0", default-features = false }
 thiserror = "2.0.21"
 
