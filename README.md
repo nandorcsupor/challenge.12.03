@@ -102,15 +102,31 @@ TODO: no panics outside tests and how that is enforced; error handling; checked 
 
 ## Efficiency
 
-TODO: streaming, what is kept in memory and why, the measured time and peak memory on a generated 10-million-row file.
-
 Rows are read one at a time and dropped once they are applied, so more rows do not need more memory for reading. A single row has no length limit, so a file without line breaks would be read as a whole. The engine keeps only what a later row can refer to:
 
 - **Accepted deposits:** ID, client, amount and state, because any of them can be disputed later.
 - **Withdrawals and declined deposits:** only the ID, to recognise a repeat.
 - **Accounts:** one per client, so at most 65,536.
 
-Deposits take the most, about 30 to 60 bytes each, depending on how full the hash table is. If every possible transaction ID were a deposit, that would be about 215 GB, and half as much again while the table grows.
+This is what three files with 10 million rows each need:
+
+| Rows | Time | Peak memory |
+| --- | --- | --- |
+| Only deposits | about 4 s | 609 MiB |
+| 60% deposits, 36% withdrawals, 4% disputes, resolves and chargebacks | about 5 s | 347 MiB |
+| One deposit, disputed and resolved over and over, so there is nothing new to keep | about 1 s | 2 MiB |
+
+Measured on an Intel i9-12900K under WSL 2, with the program that `cargo run` builds. `Cargo.toml` turns on optimisation for it. These commands repeat the first measurement with GNU `time`:
+
+```sh
+awk 'BEGIN { print "type,client,tx,amount"; for (i = 0; i < 10000000; i++) printf "deposit,%d,%d,1.5\n", i % 65536, i }' > /tmp/big.csv
+cargo build
+/usr/bin/time -v target/debug/payments-engine /tmp/big.csv > /tmp/output.csv
+```
+
+Deposits take the most, about 30 to 60 bytes each, depending on how full the hash table is. When it runs full, everything moves to a table of twice the size, and for that moment both exist. That is the peak of 609 MiB, and after it the program needs 409 MiB. So the peak grows in steps: it is the same for any number of deposits between 7.3 and 14.7 million, which is 43 to 87 bytes each.
+
+If every possible transaction ID were a deposit, the table would take 200 GiB, and 300 GiB while it grows. If the memory runs out, the program is stopped and stdout stays empty, because the balances are only printed at the end.
 
 A system of that size would need an on-disk index or an embedded key-value store for the deposits, clients split over several machines, and a way to forget deposits that can no longer be disputed. The last one needs dates, which this input does not have.
 
