@@ -40,7 +40,7 @@ pub enum Action {
 pub enum Declined {
     #[error("the transaction ID {0} was used before")]
     RepeatedId(TxId),
-    #[error("the amount {0} is not above 0 and at most {max}", max = MAX_AMOUNT)]
+    #[error("the amount {0} must be above 0 and at most {max}", max = MAX_AMOUNT)]
     AmountOutOfRange(Amount),
     #[error("the withdrawal is more than the client has available")]
     NotEnoughAvailable,
@@ -69,11 +69,11 @@ impl Engine {
         let account = self.accounts.entry(client).or_default();
         let available = match action {
             Action::Deposit(amount) => {
-                check(&mut self.used_ids, tx, amount)?;
+                use_id_and_check_amount(&mut self.used_ids, tx, amount)?;
                 account.available().checked_add(amount)
             }
             Action::Withdrawal(amount) => {
-                check(&mut self.used_ids, tx, amount)?;
+                use_id_and_check_amount(&mut self.used_ids, tx, amount)?;
                 if amount > account.available() {
                     return Err(Declined::NotEnoughAvailable);
                 }
@@ -98,7 +98,11 @@ impl Engine {
 }
 
 /// Uses up the ID of a deposit or withdrawal and checks its amount.
-fn check(used_ids: &mut HashSet<TxId>, tx: TxId, amount: Amount) -> Result<(), Declined> {
+fn use_id_and_check_amount(
+    used_ids: &mut HashSet<TxId>,
+    tx: TxId,
+    amount: Amount,
+) -> Result<(), Declined> {
     // The ID comes first: it is used up even if the transaction is declined, so that a replay
     // cannot go through later.
     if !used_ids.insert(tx) {
