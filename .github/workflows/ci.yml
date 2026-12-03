@@ -21,3 +21,16 @@ jobs:
         run: scripts/gate.sh
       - name: Release build
         run: cargo build --release --quiet
+
+  # Not everyone has the latest Rust, so build and test on the oldest version we support.
+  # Keep it in step with rust-version in Cargo.toml.
+  oldest-rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@1.85.0
+      - uses: Swatinem/rust-cache@v2
+      - name: Build
+        run: cargo build --locked --quiet
+      - name: Test
+        run: cargo test --locked --quiet
