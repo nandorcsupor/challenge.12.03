@@ -61,6 +61,8 @@ Two kinds of rows change no balance, and both are reported on stderr:
 - A **malformed** row does not fit the input format, such as a client ID that is not a number.
 - A **declined** row fits the format but cannot be applied, such as a withdrawal above the available funds or a dispute for an unknown transaction.
 
+### Disputes and locked accounts
+
 | Situation | Decision | Reason |
 | --- | --- | --- |
 | A dispute names a withdrawal | Declined. Only deposits can be disputed. | The specification can be read as allowing it, with the amount moving from `available` to `held` as for a deposit. But a withdrawal has already taken that money out, so a chargeback would take it a second time: after a deposit of 10 and a withdrawal of 4, the client would be left with 2 instead of 6. |
@@ -72,14 +74,29 @@ Two kinds of rows change no balance, and both are reported on stderr:
 | A dispute, resolve or chargeback names a client who does not own the transaction | Declined. | One client must not be able to hold or reverse another client's money. |
 | A dispute, resolve or chargeback carries an amount | The amount is ignored silently, even an unreadable one. Only invalid UTF-8 or a comma in the amount, even inside quotes, still makes the row malformed. | The original deposit already sets the amount, and skipping the row could drop a real dispute. |
 | A locked account receives more transactions | Deposits and withdrawals are declined. Disputes, resolves and chargebacks still apply. | The lock stops the client from moving money. Declining the rest would ignore later chargebacks and show money that is gone. |
+
+### Clients and transaction IDs
+
+| Situation | Decision | Reason |
+| --- | --- | --- |
 | A client appears only in declined rows | Listed with zero balances. | A row that fits the format opens the account even if nothing can be applied to it. |
 | A client appears only in malformed rows | Not listed. | Nothing in such a row can be trusted, including the client ID. |
 | A deposit or withdrawal repeats a transaction ID | Declined, also if it comes from another client. The first one stands. | A replayed row must not move money twice, and an ID belongs to one transaction only. |
 | A deposit or withdrawal repeats the ID of an earlier deposit or withdrawal that did not go through | Declined if the earlier one was declined, accepted if it was malformed. A dispute, resolve or chargeback never uses up an ID. | A declined withdrawal must not go through when it is replayed, but a corrected version of a malformed row should. A dispute only refers to an ID. |
+
+### Amounts and other numbers
+
+| Situation | Decision | Reason |
+| --- | --- | --- |
 | The amount of a deposit or withdrawal is missing, unreadable, too large to be kept exact (above about 7.9 × 10^24) or written with more than four decimals | The row is malformed. Nothing is rounded. | Rounding would change money silently. |
 | The amount of a deposit or withdrawal is zero, negative or above 10^15 | Declined. | A negative deposit would be a withdrawal in disguise, and zero moves nothing. The limit keeps every possible balance within what the decimal type holds exactly. |
 | A number is spelled in an unusual way | `.5`, `5.`, `+5` and `007.5` are accepted as amounts, `+7` and `007` as IDs. `1_000` and `1e3` are malformed, and so is an ID with decimals, such as `7.0`. | The accepted ones can only mean one number. Exports of money do not write underscores or exponents, so such a value is more likely damaged than real. An ID with decimals is more likely an amount in the wrong column. |
 | Amounts are stored and printed | As `rust_decimal` values, parsed with `from_str_exact` and printed with four decimals. | Floats cannot hold values like 0.1 exactly, so a valid withdrawal could be declined. Plain `from_str` rounds very long numbers. |
+
+### Format of the file
+
+| Situation | Decision | Reason |
+| --- | --- | --- |
 | The columns come in another order | Accepted. | They are read by name. |
 | The header has a misspelled, missing, extra or repeated name, such as `Type` | The header is wrong, and the run stops. | The values could not be matched to columns safely. |
 | A transaction type is unknown or not spelled exactly, such as `Deposit` | Malformed. | A mismatch is reported instead of guessed at. |
@@ -90,6 +107,11 @@ Two kinds of rows change no balance, and both are reported on stderr:
 | A value contains a carriage return | It stays part of the value, because only a line feed ends a row. | `1\r000` would otherwise be booked as 1, followed by a broken row. |
 | A row is not valid UTF-8 | Only that row is malformed, wherever the bad bytes are, even in an amount that would be ignored. | Damaged bytes mean that the rest of the row cannot be trusted either. The rows after it can still be read. |
 | The file has empty lines, or lines with only whitespace | Skipped without a message, and not counted as rows. | They carry no data, and a stray one after the header should not look like a malformed row. |
+
+### Result of the run
+
+| Situation | Decision | Reason |
+| --- | --- | --- |
 | Some rows are malformed or declined | The run continues and the exit code is 0. | One bad row should not cost every other client their result. |
 | The file is missing or completely empty, has the wrong header, cannot be read to the end, or has only malformed rows | Nothing is written to stdout, and the exit code is 1. | A partial or empty result would look like a complete one. |
 | The file has only a header, or only declined rows | The output has its header, plus a line of zero balances for each client in a declined row. The exit code is 0. | The file was read correctly and there was nothing to apply. |
@@ -137,7 +159,7 @@ The balances are printed after the last row, so a run that stops halfway prints 
 Two choices come with a risk:
 
 - **Memory:** every accepted deposit stays in memory, because it can be disputed until the last row. [Efficiency](#efficiency) says how much that takes.
-- **Interpretation:** two decisions could also have gone the other way, and both change balances. A dispute on a withdrawal is declined, and a locked account still takes disputes, resolves and chargebacks. The reasons are under [Assumptions](#assumptions).
+- **Interpretation:** two decisions could also have gone the other way, and both change balances. A dispute on a withdrawal is declined, and a locked account still takes disputes, resolves and chargebacks. The reasons are under [Disputes and locked accounts](#disputes-and-locked-accounts).
 
 ## Efficiency
 
