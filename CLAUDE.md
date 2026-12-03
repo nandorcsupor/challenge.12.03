@@ -40,6 +40,7 @@ Scripts run the binary and read its output, so this contract does not change:
 
 ## How we work
 
+- Read `.private/PLAN.md` before starting work. Update it whenever a step is done, every time. Refresh its "Where we are" at the end of every turn.
 - Plan before any change that touches more than one function, and wait for my go-ahead.
 - Tests first: write the failing fixture or unit test, show it failing, then implement.
 - Work on a branch per step, not on `main`: `/review-gate` compares the branch with `main`.
