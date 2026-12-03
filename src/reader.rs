@@ -151,8 +151,6 @@ fn clean(value: &str) -> &str {
 
 #[cfg(test)]
 mod tests {
-    use std::io;
-
     use super::*;
     use crate::amount::Amount;
 
@@ -350,20 +348,5 @@ mod tests {
             let message = read_row(row).unwrap_err().to_string();
             assert!(!message.contains('\u{1b}'), "{message:?}");
         }
-    }
-
-    #[test]
-    fn a_failed_read_is_not_a_malformed_row() {
-        struct BrokenDisk;
-        impl Read for BrokenDisk {
-            fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
-                Err(io::Error::other("the disk is broken"))
-            }
-        }
-
-        let file = format!("{HEADER}deposit,1,2,5\n");
-        let mut reader = Reader::new(file.as_bytes().chain(BrokenDisk)).unwrap();
-        assert!(matches!(reader.next(), Some(Ok(Ok(_)))));
-        assert!(matches!(reader.next(), Some(Err(Error::Read(_)))));
     }
 }

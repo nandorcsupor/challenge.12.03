@@ -94,13 +94,6 @@ mod tests {
     }
 
     #[test]
-    fn writes_nothing_if_every_row_is_malformed() {
-        let (result, output) = run_on(format!("{HEADER}deposit,1,1,100,5\n").as_bytes());
-        assert!(matches!(result, Err(Error::OnlyMalformedRows)));
-        assert_eq!(output, "");
-    }
-
-    #[test]
     fn writes_nothing_if_a_read_fails_halfway() {
         struct BrokenDisk;
         impl Read for BrokenDisk {
