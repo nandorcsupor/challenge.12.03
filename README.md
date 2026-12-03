@@ -30,9 +30,7 @@ A row that cannot be used is skipped and reported on stderr, here with `row 5 sk
 
 ## Design
 
-TODO: the module map (one line per module) and the engine's state machine.
-
-The program reads one row at a time, applies it to the engine and prints the balances when the file ends.
+The program reads one row at a time, hands it to the engine and prints the balances when the file ends.
 
 | Module | Job |
 | --- | --- |
@@ -44,12 +42,14 @@ The program reads one row at a time, applies it to the engine and prints the bal
 | `engine` | The transaction types, all accounts and deposits, and the rules that change them. No I/O. |
 | `writer` | Prints the accounts as CSV. |
 
+The program needs four crates: `csv` reads and writes the rows, `rust_decimal` keeps money exact, and `thiserror` and `anyhow` are for the errors. `serde` would only replace the few lines that look up the columns. Every value still has to be cleaned and checked on its own, so that a skipped row gets an exact reason.
+
 The engine takes one transaction at a time. It applies it or returns the reason it was declined, and a declined transaction never changes a balance. A deposit is always in one of three states, and this is what each action does to it:
 
 | State | Dispute | Resolve | Chargeback |
 | --- | --- | --- | --- |
-| Settled | Disputed | declined | declined |
-| Disputed | declined | Settled | Charged back, and the account is locked |
+| Settled | Disputed. The amount moves from `available` to `held`. | declined | declined |
+| Disputed | declined | Settled. The amount moves back to `available`. | Charged back. The amount leaves `held`, and the account is locked. |
 | Charged back | declined | declined | declined |
 
 The types rule out some mistakes:
