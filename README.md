@@ -39,8 +39,15 @@ The types rule out some mistakes:
 - A dispute, resolve or chargeback has no amount.
 - Only accepted deposits are stored, so a dispute cannot reach a withdrawal or a declined deposit.
 - An account stores `available` and `held`. The total is always calculated, so the three cannot drift apart.
-- A malformed row and a file that cannot be read are different error types, so a failed read cannot be skipped like a bad row.
-- The match over state and action has no catch-all arm, so a new state or action does not compile until it is handled.
+- The matches over action and state have no catch-all arm, so a new one does not compile until it is handled.
+
+There are three error types, so a failed read cannot be skipped like a bad row:
+
+| Type | Comes from | What `run` does with it |
+| --- | --- | --- |
+| `Malformed` | `reader` | Reports the row on stderr and carries on. |
+| `Declined` | `engine` | Reports the row on stderr and carries on. |
+| `Error` | `run` itself: a wrong header, a failed read or write, or only malformed rows | Stops. `main` prints it on stderr and exits with 1. |
 
 ## Assumptions
 
@@ -96,13 +103,13 @@ TODO: no panics outside tests and how that is enforced; error handling; checked 
 
 TODO: streaming, what is kept in memory and why, the measured time and peak memory on a generated 10-million-row file.
 
-Rows are read one at a time and dropped once they are applied, so a longer file does not need more memory for reading. The engine keeps only what a later row can refer to:
+Rows are read one at a time and dropped once they are applied, so more rows do not need more memory for reading. A single row has no length limit, so a file without line breaks would be read as a whole. The engine keeps only what a later row can refer to:
 
 - **Accepted deposits:** ID, client, amount and state, because any of them can be disputed later.
 - **Withdrawals and declined deposits:** only the ID, to recognise a repeat.
 - **Accounts:** one per client, so at most 65,536.
 
-Deposits take the most. Each one needs 24 bytes plus its share of the free space in the hash table, which makes 29 to 57 bytes, and up to 86 for a moment while the table grows. If every possible transaction ID were a deposit, that would be about 215 GB, and about 320 GB during the last growth step.
+Deposits take the most, about 30 to 60 bytes each, depending on how full the hash table is. If every possible transaction ID were a deposit, that would be about 215 GB, and half as much again while the table grows.
 
 A system of that size would need an on-disk index or an embedded key-value store for the deposits, clients split over several machines, and a way to forget deposits that can no longer be disputed. The last one needs dates, which this input does not have.
 
@@ -110,15 +117,15 @@ A system of that size would need an on-disk index or an embedded key-value store
 
 TODO: the sharded single-writer design, backpressure, and the tx-ID uniqueness tradeoff.
 
-The engine does no I/O, so it could sit behind a server. This is a design only, there is no code for it.
+The engine does no I/O, so it could sit behind a server with one change: its stores would use client and ID as the key, see "Repeated IDs". This is a design only, there is no code for it.
 
 - **Connections:** each connection gets its own `tokio` task, which reads its rows, checks them and passes them on. When its input ends, it asks for its clients' balances through the same channels, so the answer includes every row it sent.
 - **Accounts:** clients are split over N shards by `client % N`. A shard is one task that owns the accounts and deposits of its clients, so nothing needs a lock.
 - **Backpressure:** rows travel to the shards through bounded channels. When a shard falls behind, its channel fills up, the connection stops reading and TCP slows the sender down. Rows also need a maximum length, because a line that never ends would fill the memory.
 - **Order:** rows keep their order within a connection, but not between connections. All rows of a client have to come through the same one.
-- **Repeated IDs:** a shard cannot see the IDs of other shards, so it checks each ID together with its client. A replayed row names the same client, so it reaches the same shard and is declined. If two clients use the same ID, both rows go through, while the file version declines the second. They are separate transactions, and a dispute names its client, so it still reaches the right one. Checking the ID alone would make the result depend on whether the two clients share a shard.
-- **No check across all clients:** it would need a shared set of IDs that every deposit and withdrawal passes before it reaches its shard, so an ID would be marked as used before the money has moved. If something failed in between, the deposit would be lost, because sending it again would be declined. That is worse than accepting the same ID from two clients.
-- **Broken connections:** a file that cannot be read to the end gives no result, but a server has already applied the rows it received. Deposits and withdrawals are safe to send again because of their IDs. Disputes, resolves and chargebacks have no ID of their own, so the server has to tell the sender which row it applied last.
+- **Repeated IDs:** a replayed row names the same client, so it reaches the same shard and is declined there. The same ID from two clients is not noticed across shards, so both rows go through, while the file version declines the second. With client and ID as the key, this does not depend on whether the two clients share a shard. A check across all clients would put one shared step in front of every shard, only to catch IDs that should not repeat in the first place. It would also have to remember which client used an ID. Marking the bare ID before the money has moved could lose a deposit: if something failed in between, sending it again would be declined.
+- **Broken connections:** a file that cannot be read to the end gives no result, but a server has already applied the rows it received. After a break it finishes the rows it has taken and tells the sender which one was the last, so the sender can continue from there. Sending everything again is not safe, because disputes, resolves and chargebacks have no ID of their own.
+- **Crashes:** the state is only in memory. To survive a crash, the server would have to write each row to a log on disk before it applies it.
 
 ## AI usage
 
