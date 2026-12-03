@@ -17,9 +17,9 @@ pub struct Amount(Decimal);
 pub enum ParseAmountError {
     #[error("the amount is missing")]
     Missing,
-    #[error("the amount `{0}` is unreadable or too long")]
+    #[error("the amount {0:?} is unreadable or too long")]
     Unreadable(String),
-    #[error("the amount `{0}` has more than four decimals")]
+    #[error("the amount {0:?} has more than four decimals")]
     TooManyDecimals(String),
 }
 
