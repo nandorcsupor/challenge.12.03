@@ -21,9 +21,8 @@ The program reads one row at a time, applies it to the engine and prints the bal
 | `main` | Takes the path, opens the file and turns the result into an exit code. |
 | `lib` | `run`, the loop from input to output. It takes any reader and writer, so a test can pass in a reader that fails halfway. |
 | `amount` | `Amount`, exact decimal money with checked arithmetic. |
-| `transaction` | The types that the reader and the engine share: `ClientId`, `TxId` and `Transaction`. |
 | `reader` | Turns CSV rows into transactions, or says why a row is malformed. |
-| `engine` | The accounts, the deposits and the rules that change them. No I/O. |
+| `engine` | The transaction types, the accounts and deposits, and the rules that change them. No I/O. |
 | `writer` | Prints the accounts as CSV. |
 
 The engine takes one transaction at a time. It applies it or returns the reason it was declined, and a declined transaction never changes a balance. A deposit is always in one of three states, and this is what each action does to it:
