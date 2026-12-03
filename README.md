@@ -66,7 +66,7 @@ Two kinds of rows change no balance, and both are reported on stderr:
 | A deposit is disputed after it was charged back | Declined, even though a locked account still takes other disputes. | The money has already been taken back. |
 | A dispute names a deposit that was declined | Declined. | That money never came in, so there is nothing to hold. |
 | A dispute, resolve or chargeback names a client who does not own the transaction | Declined. | One client must not be able to hold or reverse another client's money. |
-| A dispute, resolve or chargeback carries an amount | The amount is ignored silently, even an unreadable one. | The original deposit already sets the amount, and skipping the row could drop a real dispute. |
+| A dispute, resolve or chargeback carries an amount | The amount is ignored silently, even an unreadable one. Only invalid UTF-8 still makes the row malformed. | The original deposit already sets the amount, and skipping the row could drop a real dispute. |
 | A locked account receives more transactions | Deposits and withdrawals are declined. Disputes, resolves and chargebacks still apply. | The lock stops the client from moving money. Declining the rest would ignore later chargebacks and show money that is gone. |
 | A client appears only in declined rows | Listed with zero balances. | A row that fits the format opens the account even if nothing can be applied to it. |
 | A client appears only in malformed rows | Not listed. | Nothing in such a row can be trusted, including the client ID. |
@@ -83,7 +83,7 @@ Two kinds of rows change no balance, and both are reported on stderr:
 | Values are in quotes | A matching pair of quotes is removed. An unclosed quote makes its own row malformed, unless it is in an amount that is ignored. | A file with every value quoted is valid CSV. An unclosed quote must not swallow the lines after it, which would also pull the rest of the file into memory. |
 | A dispute, resolve or chargeback row leaves out the last comma | Accepted, as long as the missing value is the amount. | The amount would be empty anyway. |
 | A row has more than four values | Malformed. | The usual cause is a comma inside the amount, and `1,000.50` would be booked as 1. |
-| A row is not valid UTF-8 | Only that row is malformed, wherever the bad bytes are. | The rows after it can still be read. |
+| A row is not valid UTF-8 | Only that row is malformed, wherever the bad bytes are, even in an amount that would be ignored. | Damaged bytes mean that the rest of the row cannot be trusted either. The rows after it can still be read. |
 | The file has empty lines, or lines with only spaces | Skipped without a message, and not counted as rows. | They carry no data, and a stray one after the header should not look like a malformed row. |
 | Some rows are malformed or declined | The run continues and the exit code is 0. | One bad row should not cost every other client their result. |
 | The file is missing or completely empty, has the wrong header, cannot be read to the end, or has only malformed rows | Nothing is written to stdout, and the exit code is 1. | A partial or empty result would look like a complete one. |
