@@ -66,7 +66,7 @@ Two kinds of rows change no balance, and both are reported on stderr:
 | A deposit is disputed after it was charged back | Declined, even though a locked account still takes other disputes. | The money has already been taken back. |
 | A dispute names a deposit that was declined | Declined. | That money never came in, so there is nothing to hold. |
 | A dispute, resolve or chargeback names a client who does not own the transaction | Declined. | One client must not be able to hold or reverse another client's money. |
-| A dispute, resolve or chargeback carries an amount | The amount is ignored, even an unreadable one, with a warning on stderr. | The original deposit already sets the amount, and skipping the row could drop a real dispute. |
+| A dispute, resolve or chargeback carries an amount | The amount is ignored silently, even an unreadable one. | The original deposit already sets the amount, and skipping the row could drop a real dispute. |
 | A locked account receives more transactions | Deposits and withdrawals are declined. Disputes, resolves and chargebacks still apply. | The lock stops the client from moving money. Declining the rest would ignore later chargebacks and show money that is gone. |
 | A client appears only in declined rows | Listed with zero balances. | A row that fits the format opens the account even if nothing can be applied to it. |
 | A client appears only in malformed rows | Not listed. | Nothing in such a row can be trusted, including the client ID. |
