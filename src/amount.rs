@@ -100,7 +100,12 @@ mod tests {
 
     #[test]
     fn accepts_unusual_spellings() {
-        for (text, printed) in [(".5", "0.5000"), ("5.", "5.0000"), ("+5", "5.0000")] {
+        for (text, printed) in [
+            (".5", "0.5000"),
+            ("5.", "5.0000"),
+            ("+5", "5.0000"),
+            ("007.5", "7.5000"),
+        ] {
             assert_eq!(amount(text).to_string(), printed);
         }
     }
