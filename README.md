@@ -171,16 +171,14 @@ A system of that size would need an on-disk index or an embedded key-value store
 
 ### Running it as a server
 
-TODO: the sharded single-writer design, backpressure, and the tx-ID uniqueness tradeoff.
-
 The engine does no I/O, so it could sit behind a server with one change: its stores would use client and ID as the key, see "Repeated IDs". This is a design only, there is no code for it.
 
-- **Connections:** each one gets its own `tokio` task, which reads and checks its rows and passes them on. When its input ends, it asks for its clients' balances through the same channels, so the answer includes every row it sent.
-- **Accounts:** clients are split over N shards by `client % N`. A shard is one task that owns the accounts and deposits of its clients, so nothing needs a lock.
+- **Connections:** each one gets its own `tokio` task, which reads and checks its rows and passes them on. `Reader` blocks while it waits for data, so it would need an async version. When the input ends, the task asks for its clients' balances through the same channels, so the answer includes every row it sent.
+- **Accounts:** clients are split over N shards by `client % N`. A shard is one task with its own `Engine`, and only that task touches the accounts and deposits of its clients. So nothing needs a mutex.
 - **Backpressure:** rows travel to the shards through bounded channels. When a shard falls behind, its channel fills up, the connection stops reading and TCP slows the sender down. Rows also need a maximum length, because a line that never ends would fill the memory.
 - **Order:** rows keep their order within a connection, but not between connections. All rows of a client have to come through the same one.
-- **Repeated IDs:** a replayed row names the same client, so it reaches the same shard and is declined there. The same ID from two clients goes through, while the file version declines the second. That is why the key needs the client: with the ID alone, the result would depend on whether the two share a shard. A check across all clients would put one shared step in front of every shard, only to catch IDs that should not repeat in the first place. It would also have to store the client with each ID. Marking a bare ID before the money has moved could lose a deposit, because sending it again would be declined.
-- **Broken connections:** a file that cannot be read to the end gives no result, but a server has already applied the rows it received. After a break it finishes the rows it has taken and tells the sender where to continue. Sending everything again is not safe, because disputes, resolves and chargebacks have no ID of their own.
+- **Repeated IDs:** a replayed row names the same client, so it reaches the same shard and is declined there. If two clients use the same ID, the file version declines the second one. With the ID alone as the key, a server would only do that if the two share a shard. With client and ID as the key, both always go through. Declining the second one every time would need a check that all shards share, only to catch IDs that should not repeat in the first place.
+- **Broken connections:** a file that cannot be read to the end gives no result, but a server has already applied the rows it received. After a break it finishes the rows it has taken and tells the sender where to continue. Sending everything again is not safe, because disputes, resolves and chargebacks have no ID of their own, so a second copy of them can go through.
 - **Crashes:** the state is only in memory. To survive a crash, the server would have to write each row to a log on disk before it applies it.
 
 ## AI usage
