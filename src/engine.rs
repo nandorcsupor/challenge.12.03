@@ -42,6 +42,8 @@ pub enum Declined {
     RepeatedId(TxId),
     #[error("the amount {0} must be above 0 and at most {max}", max = MAX_AMOUNT)]
     AmountOutOfRange(Amount),
+    #[error("the account is locked")]
+    AccountLocked,
     #[error("the withdrawal is more than the client has available")]
     NotEnoughAvailable,
     // `MAX_AMOUNT` rules this out, but the arithmetic is checked all the same.
@@ -55,6 +57,8 @@ pub enum Declined {
     AlreadyDisputed,
     #[error("the deposit is not disputed")]
     NotDisputed,
+    #[error("the deposit was charged back")]
+    ChargedBack,
 }
 
 /// A deposit that went through. A dispute, resolve or chargeback can refer to it later.
@@ -70,6 +74,7 @@ struct Deposit {
 enum DepositState {
     Settled,
     Disputed,
+    ChargedBack,
 }
 
 impl DepositState {
@@ -78,6 +83,7 @@ impl DepositState {
         match self {
             Self::Settled => Ok(Self::Disputed),
             Self::Disputed => Err(Declined::AlreadyDisputed),
+            Self::ChargedBack => Err(Declined::ChargedBack),
         }
     }
 
@@ -87,6 +93,16 @@ impl DepositState {
             Self::Settled => Err(Declined::NotDisputed),
             // Only a chargeback is final, so the deposit can be disputed again.
             Self::Disputed => Ok(Self::Settled),
+            Self::ChargedBack => Err(Declined::ChargedBack),
+        }
+    }
+
+    /// Returns the state after a chargeback, or the reason why there cannot be one.
+    fn charge_back(self) -> Result<Self, Declined> {
+        match self {
+            Self::Settled => Err(Declined::NotDisputed),
+            Self::Disputed => Ok(Self::ChargedBack),
+            Self::ChargedBack => Err(Declined::ChargedBack),
         }
     }
 }
@@ -120,6 +136,11 @@ impl Engine {
             }
             if amount <= Amount::default() || amount > Amount::from(MAX_AMOUNT) {
                 return Err(Declined::AmountOutOfRange(amount));
+            }
+            // The lock stops the client from moving money. Disputes, resolves and chargebacks
+            // still apply, or the account could show money that is gone.
+            if account.locked() {
+                return Err(Declined::AccountLocked);
             }
         }
 
@@ -155,19 +176,28 @@ impl Engine {
                 let held = account.held().checked_sub(deposit.amount);
                 (available, held, Some(Deposit { state, ..deposit }))
             }
-            // Not built yet.
-            Action::Chargeback => return Err(Declined::UnknownDeposit(tx)),
+            Action::Chargeback => {
+                let deposit = find_deposit(&self.deposits, client, tx)?;
+                let state = deposit.state.charge_back()?;
+                let available = Some(account.available());
+                let held = account.held().checked_sub(deposit.amount);
+                (available, held, Some(Deposit { state, ..deposit }))
+            }
         };
         available
             .zip(held)
             .and_then(|(available, held)| account.set_balances(available, held))
             .ok_or(Declined::BalanceTooLarge)?;
 
-        // Nothing can fail from here on, so a deposit never changes without the balances.
+        // Nothing can fail from here on, so the deposit and the lock never change without the
+        // balances.
         if let Some(deposit) = deposit {
             // From now on the deposit shows that its ID is used.
             self.used_ids.remove(&tx);
             self.deposits.insert(tx, deposit);
+        }
+        if action == Action::Chargeback {
+            account.lock();
         }
         Ok(())
     }
@@ -226,6 +256,7 @@ mod tests {
         let steps: &[Action] = match state {
             DepositState::Settled => &[],
             DepositState::Disputed => &[Action::Dispute],
+            DepositState::ChargedBack => &[Action::Dispute, Action::Chargeback],
         };
         let mut engine = Engine::default();
         engine.process(deposit(1, "5")).unwrap();
@@ -265,7 +296,7 @@ mod tests {
 
     #[test]
     fn declines_an_amount_that_is_zero_negative_or_above_the_limit() {
-        // Booking a zero would leave the same balance, so no fixture can show that it is declined.
+        // Withdrawing zero would leave the same balance, so no fixture can show that it is declined.
         for value in ["0", "-5", "1000000000000000.0001"] {
             let mut engine = Engine::default();
             let declined = Err(Declined::AmountOutOfRange(amount(value)));
@@ -299,14 +330,19 @@ mod tests {
 
     #[test]
     fn follows_the_state_table() {
-        use Action::{Dispute, Resolve};
-        use DepositState::{Disputed, Settled};
+        use Action::{Chargeback, Dispute, Resolve};
+        use DepositState::{ChargedBack, Disputed, Settled};
         // The table in the README, with the reason for every action that is declined.
         for (before, action, expected) in [
             (Settled, Dispute, Ok(Disputed)),
             (Settled, Resolve, Err(Declined::NotDisputed)),
+            (Settled, Chargeback, Err(Declined::NotDisputed)),
             (Disputed, Dispute, Err(Declined::AlreadyDisputed)),
             (Disputed, Resolve, Ok(Settled)),
+            (Disputed, Chargeback, Ok(ChargedBack)),
+            (ChargedBack, Dispute, Err(Declined::ChargedBack)),
+            (ChargedBack, Resolve, Err(Declined::ChargedBack)),
+            (ChargedBack, Chargeback, Err(Declined::ChargedBack)),
         ] {
             let mut engine = engine_with_deposit(before);
             let result = engine.process(transaction(1, action));
@@ -322,12 +358,27 @@ mod tests {
     #[test]
     fn leaves_the_deposit_of_another_client_alone() {
         use DepositState::{Disputed, Settled};
-        for (state, action) in [(Settled, Action::Dispute), (Disputed, Action::Resolve)] {
+        for (state, action) in [
+            (Settled, Action::Dispute),
+            (Disputed, Action::Resolve),
+            (Disputed, Action::Chargeback),
+        ] {
             let mut engine = engine_with_deposit(state);
             let mut transaction = transaction(1, action);
             transaction.client = OTHER_CLIENT;
             assert_eq!(engine.process(transaction), Err(Declined::WrongClient));
             assert_eq!(engine.deposits[&1].state, state);
+        }
+    }
+
+    #[test]
+    fn a_locked_account_declines_deposits_and_withdrawals_and_uses_up_their_ids() {
+        let mut engine = engine_with_deposit(DepositState::ChargedBack);
+        for transaction in [deposit(2, "5"), withdrawal(3, "5")] {
+            let result = engine.process(transaction);
+            assert_eq!(result, Err(Declined::AccountLocked));
+            let result = engine.process(transaction);
+            assert_eq!(result, Err(Declined::RepeatedId(transaction.tx)));
         }
     }
 
@@ -342,14 +393,15 @@ mod tests {
     }
 
     #[test]
-    fn stores_no_deposit_if_the_balance_would_be_too_large() {
+    fn neither_changes_a_deposit_nor_locks_if_a_balance_would_be_too_large() {
         // `MAX_AMOUNT` keeps every input far away from this limit, so the test starts at it.
-        let mut engine = Engine::default();
+        let mut engine = engine_with_deposit(DepositState::Disputed);
         let account = engine.accounts.entry(CLIENT).or_default();
-        let largest = amount("7922816251426433759354395.0335");
-        account.set_balances(largest, amount("0")).unwrap();
-        let result = engine.process(deposit(1, "5"));
+        let limit = amount("-7922816251426433759354395.0335");
+        account.set_balances(amount("0"), limit).unwrap();
+        let result = engine.process(transaction(1, Action::Chargeback));
         assert_eq!(result, Err(Declined::BalanceTooLarge));
-        assert!(engine.deposits.is_empty());
+        assert_eq!(engine.deposits[&1].state, DepositState::Disputed);
+        assert!(!engine.accounts()[&CLIENT].locked());
     }
 }

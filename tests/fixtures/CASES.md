@@ -15,6 +15,8 @@ Each case is `<case>.csv` with its expected output in `<case>.expected.csv`. `te
 | `declined_only` | A file with only declined rows lists every client with zero balances | See below |
 | `disputes` | What a dispute holds, which disputes are declined, and what may stand in the amount | See below |
 | `resolves` | What a resolve releases, which resolves are declined, and what may stand in the amount | See below |
+| `chargebacks` | What a chargeback takes and locks, which chargebacks are declined, and what may stand in the amount | See below |
+| `locked` | What a locked account still accepts, and that the IDs of rows it declines are used up | See below |
 
 In the cases below every client stands for one rule, or two clients if the rule is about two. Nothing is held and no account is locked, unless the table has a column for it. The total is always `available` plus `held`.
 
@@ -134,3 +136,41 @@ In the cases below every client stands for one rule, or two clients if the rule 
 | 19 | The resolve carries another amount, 27, which is ignored | 96 − 96 + 96 = 96 | 96 − 96 = 0 |
 | 20 | The resolve carries an unreadable amount, which is ignored | 53 − 53 + 53 = 53 | 53 − 53 = 0 |
 | 21 | The resolve has no last comma | 71.25 − 71.25 + 71.25 = 71.25 | 71.25 − 71.25 = 0 |
+
+## `chargebacks`
+
+| Client | Rule | Available | Held | Locked |
+| --- | --- | --- | --- | --- |
+| 11 | A chargeback takes the held money, leaves the other deposit and locks the account | 64 + 27.5 − 64 = 27.5 | 64 − 64 = 0 | yes |
+| 12 | A chargeback ends only one of two open disputes | 43 + 19 − 43 − 19 = 0 | 43 + 19 − 43 = 19 | yes |
+| 13 | A chargeback of the 33, which is not disputed, is declined while the 85 is disputed | 85 + 33 − 85 = 33 | 85 | no |
+| 14 | A chargeback after a resolve is declined | 49 − 49 + 49 = 49 | 49 − 49 = 0 | no |
+| 15 | A chargeback works after a dispute, a resolve and another dispute | 73 − 73 + 73 − 73 = 0 | 73 − 73 + 73 − 73 = 0 | yes |
+| 16 | A dispute of a deposit that was charged back is declined | 57 − 57 = 0 | 57 − 57 = 0 | yes |
+| 17 | A resolve of the 35 after its chargeback is declined, and the 90 stays disputed | 35 + 90 − 35 − 90 = 0 | 35 + 90 − 35 = 90 | yes |
+| 18 | A second chargeback of the 28 is declined, and the 94 stays disputed | 28 + 94 − 28 − 94 = 0 | 28 + 94 − 28 = 94 | yes |
+| 19 | The money was already withdrawn, so the client owes it | 78 − 45 − 78 = −45 | 78 − 78 = 0 | yes |
+| 20 | Client 21 charges back this client's disputed deposit: declined, and the dispute stays open, so this client can still resolve it | 41 − 41 + 41 = 41 | 41 − 41 = 0 | no |
+| 21 | Charges back the deposit of client 20, and their own dispute stays open | 87 − 87 = 0 | 87 | no |
+| 22 | A deposit of zero is declined, so its dispute and chargeback are too | 0 | 0 | no |
+| 23 | The chargeback carries another amount, 23, which is ignored | 62 − 62 = 0 | 62 − 62 = 0 | yes |
+| 24 | The chargeback carries an unreadable amount, which is ignored | 51 − 51 = 0 | 51 − 51 = 0 | yes |
+| 25 | The chargeback has no last comma | 76 − 76 = 0 | 76 − 76 = 0 | yes |
+| 26 | Repeats the ID of client 11's deposit that was charged back: the deposit of 68 is declined | 0 | 0 | no |
+
+## `locked`
+
+Every account that is locked was locked by a chargeback of its first deposit.
+
+| Client | Rule | Available | Held | Locked |
+| --- | --- | --- | --- | --- |
+| 11 | A deposit of 17 after the lock is declined | 38 − 38 = 0 | 38 − 38 = 0 | yes |
+| 12 | A withdrawal of 36 after the lock is declined | 54 + 83 − 54 = 83 | 54 − 54 = 0 | yes |
+| 13 | A dispute after the lock still applies | 26 + 69 − 26 − 69 = 0 | 26 − 26 + 69 = 69 | yes |
+| 14 | A resolve after the lock still applies and does not unlock the account | 32 + 91 − 32 − 91 + 91 = 91 | 32 + 91 − 32 − 91 = 0 | yes |
+| 15 | A second deposit can be charged back after the lock | 44 + 59 − 44 − 59 = 0 | 44 + 59 − 44 − 59 = 0 | yes |
+| 16 | The deposit of 22 came after the lock and was declined, so its dispute is declined too | 67 − 67 = 0 | 67 − 67 = 0 | yes |
+| 17 | Uses ID 172 first, for a deposit of 14 that is declined because of the lock | 88 − 88 = 0 | 88 − 88 = 0 | yes |
+| 18 | Repeats ID 172 of client 17: the deposit of 61 is declined | 0 | 0 | no |
+| 19 | Uses ID 193 first, for a withdrawal of 42 that is declined because of the lock | 29 + 97 − 29 = 97 | 29 − 29 = 0 | yes |
+| 20 | Repeats ID 193 of client 19: the deposit of 56 is declined | 0 | 0 | no |
