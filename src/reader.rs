@@ -189,9 +189,14 @@ mod tests {
     }
 
     #[test]
-    fn accepts_the_largest_ids() {
-        let row = read_row("deposit,65535,4294967295,5");
-        assert_eq!(row, Ok(deposit(65_535, 4_294_967_295, "5")));
+    fn reads_ids_of_any_size_and_spelling() {
+        for (row, client, tx) in [
+            ("deposit,0,0,5", 0, 0),
+            ("deposit,65535,4294967295,5", 65_535, 4_294_967_295),
+            ("deposit,007,+2,5", 7, 2),
+        ] {
+            assert_eq!(read_row(row), Ok(deposit(client, tx, "5")));
+        }
     }
 
     #[test]
@@ -297,9 +302,10 @@ mod tests {
 
     #[test]
     fn refuses_a_row_with_more_than_four_values() {
-        // This must not become a deposit of 1.
-        let row = read_row("deposit,1,2,1,000.50");
-        assert_eq!(row, Err(Malformed::TooManyValues(5)));
+        // The first one must not become a deposit of 1.
+        for row in ["deposit,1,2,1,000.50", "dispute,1,2,1,000.50"] {
+            assert_eq!(read_row(row), Err(Malformed::TooManyValues(5)));
+        }
     }
 
     #[test]

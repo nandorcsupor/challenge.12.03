@@ -47,7 +47,7 @@ The types rule out some mistakes:
 | --- | --- | --- |
 | `Malformed` | `reader` | Reports the row on stderr and carries on. |
 | `Declined` | `engine` | Reports the row on stderr and carries on. |
-| `Error` | `run` itself: a wrong header, a failed read or write, or only malformed rows | Stops. `main` prints it on stderr and exits with 1. |
+| `Error` | `reader` and `run`: a wrong header, a failed read or write, or only malformed rows | Stops. `main` prints it on stderr and exits with 1. |
 
 ## Assumptions
 
@@ -67,7 +67,7 @@ Two kinds of rows change no balance, and both are reported on stderr:
 | A deposit is disputed after it was charged back | Declined, even though a locked account still takes other disputes. | The money has already been taken back. |
 | A dispute names a deposit that was declined | Declined. | That money never came in, so there is nothing to hold. |
 | A dispute, resolve or chargeback names a client who does not own the transaction | Declined. | One client must not be able to hold or reverse another client's money. |
-| A dispute, resolve or chargeback carries an amount | The amount is ignored silently, even an unreadable one. Only invalid UTF-8 still makes the row malformed. | The original deposit already sets the amount, and skipping the row could drop a real dispute. |
+| A dispute, resolve or chargeback carries an amount | The amount is ignored silently, even an unreadable one. Only invalid UTF-8 or a comma in the amount still makes the row malformed. | The original deposit already sets the amount, and skipping the row could drop a real dispute. |
 | A locked account receives more transactions | Deposits and withdrawals are declined. Disputes, resolves and chargebacks still apply. | The lock stops the client from moving money. Declining the rest would ignore later chargebacks and show money that is gone. |
 | A client appears only in declined rows | Listed with zero balances. | A row that fits the format opens the account even if nothing can be applied to it. |
 | A client appears only in malformed rows | Not listed. | Nothing in such a row can be trusted, including the client ID. |
@@ -75,7 +75,7 @@ Two kinds of rows change no balance, and both are reported on stderr:
 | A deposit or withdrawal repeats the ID of an earlier deposit or withdrawal that did not go through | Declined if the earlier one was declined, accepted if it was malformed. | A declined withdrawal must not go through when it is replayed, but a corrected version of a malformed row should. |
 | The amount of a deposit or withdrawal is missing, unreadable, too large to be kept exact (above about 7.9 × 10^24) or written with more than four decimals | The row is malformed. Nothing is rounded. | Rounding would change money silently. |
 | The amount of a deposit or withdrawal is zero, negative or above 10^15 | Declined. | A negative deposit would be a withdrawal in disguise, and zero moves nothing. The limit keeps every possible balance within what the decimal type holds exactly. |
-| An amount is spelled in an unusual way | `.5`, `5.` and `+5` are accepted. `1_000` is malformed. | The first three can only mean one number. Exports do not write underscores, so `1_000` is more likely a damaged value than a real amount. |
+| A number is spelled in an unusual way | `.5`, `5.` and `+5` are accepted as amounts, `+7` and `007` as IDs. `1_000` is malformed. | The accepted ones can only mean one number. Exports do not write underscores, so `1_000` is more likely a damaged value than a real one. |
 | Amounts are stored and printed | As `rust_decimal` values, parsed with `from_str_exact` and printed with four decimals. | Floats cannot hold values like 0.1 exactly, so a valid withdrawal could be declined. Plain `from_str` rounds very long numbers. |
 | The columns come in another order | Accepted. | They are read by name. |
 | The header has a misspelled, missing, extra or repeated name, such as `Type` | The header is wrong, and the run stops. | The values could not be matched to columns safely. |
