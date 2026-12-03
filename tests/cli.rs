@@ -126,22 +126,19 @@ fn all_rows_malformed_exits_1() -> io::Result<()> {
 
 #[test]
 fn skipped_rows_are_reported() -> io::Result<()> {
-    // Blank lines do not count, so the malformed row is the second one.
-    let rows = format!("{HEADER}withdrawal,1,1,5\n\ndeposit,abc,2,5\n");
-    let output = run_on("skipped.csv", &rows)?;
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert_eq!(output.status.code(), Some(0), "{stderr}");
-    assert!(
-        stderr.contains("row 1 skipped: the withdrawal is more than"),
-        "{stderr}"
-    );
-    assert!(
-        stderr.contains("row 2 skipped: the client \"abc\""),
-        "{stderr}"
+    // Blank lines do not count, so the malformed row is the second one. Nothing else is reported,
+    // neither the blank lines nor the ignored amount of the dispute.
+    let rows = "withdrawal,1,1,5\n\n  \ndeposit,abc,2,5\ndeposit,1,3,5\ndispute,1,3,7\n";
+    let output = run_on("skipped.csv", &format!("{HEADER}{rows}"))?;
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(
+        String::from_utf8_lossy(&output.stderr),
+        "row 1 skipped: the withdrawal is more than the client has available\n\
+         row 2 skipped: the client \"abc\" is not a whole number from 0 to 65535\n"
     );
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
-        "client,available,held,total,locked\n1,0.0000,0.0000,0.0000,false\n"
+        "client,available,held,total,locked\n1,0.0000,5.0000,5.0000,false\n"
     );
     Ok(())
 }
