@@ -80,13 +80,13 @@ Two kinds of rows change no balance, and both are reported on stderr:
 | The columns come in another order | Accepted. | They are read by name. |
 | The header has a misspelled, missing, extra or repeated name, such as `Type` | The header is wrong, and the run stops. | The values could not be matched to columns safely. |
 | A transaction type is unknown or not spelled exactly, such as `Deposit` | Malformed. | A mismatch is reported instead of guessed at. |
-| Spaces, tabs or Windows line endings surround values or column names | Trimmed, also inside quotes. A byte order mark at the start of the file, as Excel writes it, is skipped too. | They carry no meaning, and an untrimmed column name would not be recognised. |
+| Whitespace surrounds values or column names, such as spaces, tabs or Windows line endings | Trimmed, also inside quotes. A byte order mark at the start of the file, as Excel writes it, is skipped too. | It carries no meaning, and an untrimmed column name would not be recognised. |
 | Values are in quotes | A matching pair of quotes is removed. An unclosed quote makes its own row malformed, unless it is in an amount that is ignored. | A file with every value quoted is valid CSV. An unclosed quote must not swallow the lines after it, which would also pull the rest of the file into memory. |
 | A dispute, resolve or chargeback row leaves out the last comma | Accepted, as long as the missing value is the amount. | The amount would be empty anyway. |
 | A row has more than four values | Malformed. | The usual cause is a comma inside the amount, and `1,000.50` would be booked as 1. |
 | A value contains a carriage return | It stays part of the value, because only a line feed ends a row. | `1\r000` would otherwise be booked as 1, followed by a broken row. |
 | A row is not valid UTF-8 | Only that row is malformed, wherever the bad bytes are, even in an amount that would be ignored. | Damaged bytes mean that the rest of the row cannot be trusted either. The rows after it can still be read. |
-| The file has empty lines, or lines with only spaces or tabs | Skipped without a message, and not counted as rows. | They carry no data, and a stray one after the header should not look like a malformed row. |
+| The file has empty lines, or lines with only whitespace | Skipped without a message, and not counted as rows. | They carry no data, and a stray one after the header should not look like a malformed row. |
 | Some rows are malformed or declined | The run continues and the exit code is 0. | One bad row should not cost every other client their result. |
 | The file is missing or completely empty, has the wrong header, cannot be read to the end, or has only malformed rows | Nothing is written to stdout, and the exit code is 1. | A partial or empty result would look like a complete one. |
 | The file has only a header, or only declined rows | The output has its header, plus a line of zero balances for each client in a declined row. The exit code is 0. | The file was read correctly and there was nothing to apply. |
