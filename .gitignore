@@ -1,0 +1,9 @@
+/target
+
+# The brief, the forbidden-words list, the prompt log and the transcripts. Never committed.
+/.private/
+
+# Personal Claude Code files
+/.claude/settings.local.json
+/.claude/gate.off
+/CLAUDE.local.md
