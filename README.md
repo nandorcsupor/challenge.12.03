@@ -73,7 +73,7 @@ Two kinds of rows change no balance, and both are reported on stderr:
 | A client appears only in malformed rows | Not listed. | Nothing in such a row can be trusted, including the client ID. |
 | A deposit or withdrawal repeats a transaction ID | Declined. The first one stands. | A replayed row must not move money twice. |
 | A deposit or withdrawal repeats the ID of an earlier deposit or withdrawal that did not go through | Declined if the earlier one was declined, accepted if it was malformed. | A declined withdrawal must not go through when it is replayed, but a corrected version of a malformed row should. |
-| The amount of a deposit or withdrawal is missing, unreadable or written with more than four decimals | The row is malformed. Nothing is rounded. | Rounding would change money silently. |
+| The amount of a deposit or withdrawal is missing, unreadable, too long for the decimal type or written with more than four decimals | The row is malformed. Nothing is rounded. | Rounding would change money silently. |
 | The amount of a deposit or withdrawal is zero, negative or above 10^15 | Declined. | A negative deposit would be a withdrawal in disguise, and zero moves nothing. The limit keeps every possible balance within what the decimal type holds exactly. |
 | An amount is spelled in an unusual way | `.5`, `5.` and `+5` are accepted. `1_000` is malformed. | The first three can only mean one number. Exports do not write underscores, so `1_000` is more likely a damaged value than a real amount. |
 | Amounts are stored and printed | As `rust_decimal` values, parsed with `from_str_exact` and printed with four decimals. | Floats cannot hold values like 0.1 exactly, so a valid withdrawal could be declined. Plain `from_str` rounds very long numbers. |
@@ -81,11 +81,11 @@ Two kinds of rows change no balance, and both are reported on stderr:
 | The header has a misspelled, missing, extra or repeated name, such as `Type` | The header is wrong, and the run stops. | The values could not be matched to columns safely. |
 | A transaction type is unknown or not spelled exactly, such as `Deposit` | Malformed. | A mismatch is reported instead of guessed at. |
 | Spaces, tabs or Windows line endings surround values or column names | Trimmed, also inside quotes. | They carry no meaning, and an untrimmed column name would not be recognised. |
-| Values are in quotes | A matching pair of quotes is removed. An unclosed quote makes its own row malformed. | A file with every value quoted is valid CSV. An unclosed quote must not swallow the lines after it, which would also pull the rest of the file into memory. |
+| Values are in quotes | A matching pair of quotes is removed. An unclosed quote makes its own row malformed, unless it is in an amount that is ignored. | A file with every value quoted is valid CSV. An unclosed quote must not swallow the lines after it, which would also pull the rest of the file into memory. |
 | A dispute, resolve or chargeback row leaves out the last comma | Accepted, as long as the missing value is the amount. | The amount would be empty anyway. |
 | A row has more than four values | Malformed. | The usual cause is a comma inside the amount, and `1,000.50` would be booked as 1. |
-| A row is not valid UTF-8 | Only that row is malformed. | The rows after it can still be read. |
-| The file has blank lines | Skipped without a message, and not counted as rows. | They carry no data, and a stray one after the header should not look like a malformed row. |
+| A row is not valid UTF-8 | Only that row is malformed, wherever the bad bytes are. | The rows after it can still be read. |
+| The file has empty lines, or lines with only spaces | Skipped without a message, and not counted as rows. | They carry no data, and a stray one after the header should not look like a malformed row. |
 | Some rows are malformed or declined | The run continues and the exit code is 0. | One bad row should not cost every other client their result. |
 | The file is missing or completely empty, has the wrong header, cannot be read to the end, or has only malformed rows | Nothing is written to stdout, and the exit code is 1. | A partial or empty result would look like a complete one. |
 | The file has only a header, or only declined rows | The output has its header, plus a line of zero balances for each client in a declined row. The exit code is 0. | The file was read correctly and there was nothing to apply. |
