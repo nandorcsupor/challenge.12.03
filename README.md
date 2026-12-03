@@ -1,6 +1,6 @@
 # payments-engine
 
-TODO: one paragraph on what the program does.
+A command-line program that reads deposits, withdrawals, disputes, resolves and chargebacks from a CSV file, applies them to the clients' accounts one by one, and prints the balances of every client as CSV.
 
 ## Usage
 
@@ -8,7 +8,25 @@ TODO: one paragraph on what the program does.
 cargo run -- input.csv > output.csv
 ```
 
-TODO: input and output format in two lines; where rejected rows are reported.
+This needs Rust 1.85 or newer. The input has the columns `type`, `client`, `tx` and `amount`, and an amount has up to four decimals. A dispute, resolve or chargeback has no amount. Its `tx` is the ID of the deposit it is about:
+
+```csv
+type,client,tx,amount
+deposit,7,101,50
+deposit,7,102,30.25
+dispute,7,101,
+chargeback,7,101,
+withdrawal,7,103,10
+```
+
+The output has one line per client, in the order of their IDs, and every amount has four decimals:
+
+```csv
+client,available,held,total,locked
+7,30.2500,0.0000,30.2500,true
+```
+
+A row that cannot be used is skipped and reported on stderr, here with `row 5 skipped: the account is locked`. The header and blank lines do not count as rows. If the file as a whole cannot be used, stdout stays empty and the exit code is 1.
 
 ## Design
 
