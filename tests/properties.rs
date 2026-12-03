@@ -86,14 +86,23 @@ fn account(engine: &Engine, client: ClientId) -> Account {
     account.cloned().unwrap_or_default()
 }
 
-/// Random files: mostly valid rows, with odd rows and random bytes in between. Most of them start
-/// with the right header.
+/// Random files. Eight of ten lines are valid rows, one is odd, and one is made of random bytes.
+/// Most files start with the right header.
 fn files() -> impl Strategy<Value = Vec<u8>> {
-    let row = concat!(
-        "(deposit|withdrawal|dispute|resolve|chargeback|refund),[1-4],[1-9],",
-        "([1-9]{1,3}(\\.[0-9]{1,5})?|\"5\"|1,5|x)? ?\r?\n",
+    let valid = concat!(
+        "(deposit|withdrawal|dispute|resolve|chargeback),[12],[1-5],",
+        "[1-9]{1,3}(\\.[0-9]{1,4})? ?\r?\n",
     );
-    let line = prop_oneof![9 => row.prop_map(String::into_bytes), 1 => any::<Vec<u8>>()];
+    // `Decimal` can hold a number with 28 digits, but it would panic when it prints one.
+    let odd = concat!(
+        "(deposit|refund|dispute)(,[1-4])?(,[1-9])?",
+        "(,([1-9][0-9]{27}|1\\.00000|\"5\"|1,5|x))?\n",
+    );
+    let line = prop_oneof![
+        8 => valid.prop_map(String::into_bytes),
+        1 => odd.prop_map(String::into_bytes),
+        1 => any::<Vec<u8>>(),
+    ];
     let header = prop_oneof![9 => Just("type,client,tx,amount\n"), 1 => Just("")];
     (header, vec(line, 0..40))
         .prop_map(|(header, lines)| [header.as_bytes(), &lines.concat()].concat())
