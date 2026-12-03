@@ -3,7 +3,7 @@
 use crate::amount::Amount;
 
 /// The balances of one client. The total is always `available` plus `held`.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Account {
     available: Amount,
     held: Amount,
