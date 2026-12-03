@@ -1,0 +1,3 @@
+# The tests compare the fixtures exactly, and one input has Windows line endings on purpose. So git
+# must not change the line endings of any of them, as it usually does on Windows.
+/tests/fixtures/*.csv -text
