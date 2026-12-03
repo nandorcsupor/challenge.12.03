@@ -37,7 +37,7 @@ The types rule out some mistakes:
 
 - A dispute, resolve or chargeback has no amount.
 - Only accepted deposits are stored, so a dispute cannot reach a withdrawal or a declined deposit.
-- An account stores `available` and `held`. The total is always calculated, so the three cannot drift apart.
+- The balances of an account are only set together, in one place that works out the total from `available` and `held`, so the three cannot drift apart.
 - The matches over action and state have no catch-all arm, so a new one does not compile until it is handled.
 
 `run` tells three error types apart, so a failed read cannot be skipped like a bad row:
