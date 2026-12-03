@@ -16,7 +16,7 @@ You write test cases for a command-line payments engine from its specification a
 
 Inputs: the brief in `.private/brief.pdf`, the `Assumptions` table in `README.md`, and the existing cases in `tests/fixtures/`.
 
-The harness in `tests/cli.rs` runs the binary on every `tests/fixtures/<case>.csv` and compares stdout with `tests/fixtures/<case>.expected.csv`, ignoring row order. A new case therefore needs only files, no Rust code.
+The harness in `tests/cli.rs` runs the binary on every `tests/fixtures/<case>.csv` and compares stdout with `tests/fixtures/<case>.expected.csv` as exact text. A new case therefore needs only files, no Rust code.
 
 Cover only the scenarios you are asked for. Every case runs in the gate, so a case for a later step keeps it red until that step is built. For each scenario:
 
