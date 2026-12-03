@@ -9,3 +9,88 @@ Each case is `<case>.csv` with its expected output in `<case>.expected.csv`. `te
 | `quotes_after_spaces` | Quotes also work when a space follows each comma | Same as `quotes_none` |
 | `quotes_on_one_value` | One quoted value in a plain file is accepted | Same as `quotes_none` |
 | `quotes_unclosed` | An unclosed quote costs only its own row, and the withdrawal after it still counts | Client 1: 100 − 60 = 40. Client 2's only row is malformed, so client 2 is not listed. |
+| `deposits_and_withdrawals` | The basic rules for deposits and withdrawals, with clients and transaction IDs in no particular order | See below |
+| `amounts` | Which amounts and spellings are accepted, declined or malformed, and that amounts are kept exact | See below |
+| `repeated_ids` | A transaction ID counts once, unless its first row was malformed or only a dispute, resolve or chargeback had named it | See below |
+| `declined_only` | A file with only declined rows lists every client with zero balances | See below |
+
+In the cases below every client stands for one rule. Nothing is held and no account is locked.
+
+## `deposits_and_withdrawals`
+
+| Client | Rule | Result |
+| --- | --- | --- |
+| 11 | Rows apply in the order of the file, not of their IDs | 20 − 6 = 14 |
+| 17 | Everything can be taken out | 33.3333 − 33.3333 = 0 |
+| 42 | Deposits and withdrawals mixed | 80 − 25.5 + 10.25 − 30 = 34.75 |
+| 205 | Taking 60.0001 out of 60 is declined, a smaller withdrawal is not | 60 − 45 = 15 |
+| 310 | Several deposits | 12.5 + 7.25 + 0.3 = 20.05 |
+| 65535 | The largest client ID with the largest transaction ID, 4294967295 | 72.5 |
+
+## `amounts`
+
+| Client | Rule | Result |
+| --- | --- | --- |
+| 11 | Four decimals | 40.1234 − 15.0001 = 25.1233 |
+| 12 | The smallest amount | 0.0001 + 0.0001 − 0.0001 = 0.0001 |
+| 13 | A deposit of 10^15 is accepted, one of 10^15 + 0.0001 is declined | 1000000000000000 |
+| 14 | A withdrawal of 10^15 is accepted, one of 10^15 + 0.0001 is declined | 9 × 10^14 + 8 × 10^14 − 10^15 = 700000000000000 |
+| 21 | Deposit of zero: declined | 0 |
+| 22 | Withdrawal of zero: declined | 0 |
+| 23 | Negative deposit: declined | 0 |
+| 24 | Negative withdrawal: declined | 0 |
+| 25 | Deposit of 7 × 10^24, above 10^15 but small enough to be kept exact: declined | 0 |
+| 26 | Withdrawal of 7 × 10^24: declined | 0 |
+| 31 | No digit before the point | 0.75 − 0.2 = 0.55 |
+| 32 | No digit after the point | 64 − 23 = 41 |
+| 33 | Plus sign | 58 − 19 = 39 |
+| 34 | The client ID is also written as `+34` | 26 + 5.5 = 31.5 |
+| 35 | The client ID is also written as `035` | 37 − 8.5 = 28.5 |
+| 36 | `+361` and `361` are the same transaction ID, so the deposit of 6 is declined | 71 |
+| 37 | `0371` and `371` are the same transaction ID, so the deposit of 9 is declined | 83 |
+| 38 | Leading zeros in the amount | 52.5 − 14.25 = 38.25 |
+| 41 | With floats, 0.1 + 0.7 would be less than 0.8 and the withdrawal would be declined | 0.1 + 0.7 − 0.8 = 0 |
+| 42 | 19 digits stay exact | 999999999999999.9999 − 0.0002 = 999999999999999.9997 |
+| 51 | No amount, with or without the last comma: malformed | Not listed |
+| 52 | Unreadable amount: malformed | Not listed |
+| 53 | Five decimals: malformed | Not listed |
+| 54 | Five decimals that are all zero: malformed | Not listed |
+| 55 | 8 × 10^24, too large to be kept exact: malformed | Not listed |
+| 56 | Five decimals on a number so long that a rounding parser would cut it to four: malformed | Not listed |
+| 57 | Underscore in the amount: malformed | Not listed |
+| 58 | Underscore in the transaction ID: malformed | Not listed |
+| `5_900` | Underscore in the client ID: malformed | Not listed |
+| 60 | Comma in the amount, which makes five values: malformed | Not listed |
+| 61 | Scientific notation, `6e2` and `4e1`: malformed | Not listed |
+
+## `repeated_ids`
+
+| Client | Rule | Result |
+| --- | --- | --- |
+| 11 | Deposit repeats a deposit: the 8 is declined | 50 |
+| 12 | Withdrawal repeats a withdrawal: the 6 is declined | 70 − 15 = 55 |
+| 13 | Deposit repeats a withdrawal: the 12 is declined | 90 − 25 = 65 |
+| 14 | Withdrawal repeats a deposit: the 9 is declined | 40 |
+| 15 | Uses ID 151 first | 33 |
+| 16 | Repeats the ID of client 15: the 14 is declined | 0 |
+| 17 | The first one was a declined deposit of −5, so the 22 is declined too | 0 |
+| 18 | The first one was a withdrawal of 30 without funds. It is declined again after a deposit of 100 | 100 |
+| 19 | The first one was a withdrawal without funds, so the deposit of 27 is declined too | 0 |
+| 20 | The first one was a declined deposit of 0, so the withdrawal of 11 is declined too | 80 |
+| 21 | The first one was a malformed deposit, so the 61.5 is accepted | 61.5 |
+| 22 | The first one was a malformed withdrawal, so the 18 is accepted | 75 − 18 = 57 |
+| 23 | A dispute named the ID before the deposit. It does not use up the ID and does not hold the deposit | 47 |
+| 24 | A resolve named the ID before the deposit. It does not use up the ID | 64 |
+| 25 | A chargeback named the ID before the deposit. It does not use up the ID and does not lock the account | 29 |
+| 26 | Repeats the ID of client 12's withdrawal: the deposit of 19 is declined | 0 |
+
+## `declined_only`
+
+| Client | Rule | Result |
+| --- | --- | --- |
+| 11 | Withdrawal without funds | 0 |
+| 12 | Negative deposit | 0 |
+| 13 | Deposit of 2 × 10^15, above the limit of 10^15 | 0 |
+| 14 | Dispute for an unknown ID | 0 |
+| 15 | Resolve for an unknown ID | 0 |
+| 16 | Chargeback for an unknown ID, which must not lock the account | 0 |

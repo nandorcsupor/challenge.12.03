@@ -1,0 +1,16 @@
+type,client,tx,amount
+deposit,42,610,80
+deposit,310,88,12.5
+deposit,17,305,33.3333
+withdrawal,42,19,25.5
+deposit,205,742,60
+deposit,310,951,7.25
+withdrawal,205,64,60.0001
+deposit,42,407,10.25
+withdrawal,17,12,33.3333
+deposit,310,230,0.3
+withdrawal,42,555,30
+withdrawal,205,198,45
+deposit,11,900,20
+withdrawal,11,15,6
+deposit,65535,4294967295,72.5

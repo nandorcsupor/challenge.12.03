@@ -1,5 +1,6 @@
 //! Runs the program like a script would and checks its exit code, stdout and stderr.
 
+use std::collections::BTreeSet;
 use std::ffi::OsStr;
 use std::path::Path;
 use std::process::{Command, Output};
@@ -26,6 +27,62 @@ fn assert_fails(output: &Output, reason: &str) {
     assert_eq!(output.status.code(), Some(1), "{stderr}");
     assert!(output.stdout.is_empty(), "there must be no balances");
     assert!(stderr.contains(reason), "{stderr}");
+}
+
+/// Returns what is wrong with the output of a fixture, or `None` if it is as expected.
+fn check_fixture(folder: &Path, case: &str) -> io::Result<Option<String>> {
+    let output = run(&[folder.join(format!("{case}.csv"))])?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Ok(Some(format!("{case}: {}\n{stderr}", output.status)));
+    }
+    let name = format!("{case}.expected.csv");
+    let expected = fs::read_to_string(folder.join(&name))
+        .map_err(|error| io::Error::new(error.kind(), format!("{name}: {error}")))?;
+    let actual = String::from_utf8_lossy(&output.stdout);
+    Ok((actual != expected).then(|| format!("{case}:\n{}", diff(&expected, &actual))))
+}
+
+/// Lists the lines that differ, with the two lines of a client below each other.
+fn diff(expected: &str, actual: &str) -> String {
+    let mut lines = Vec::new();
+    for (label, text, other) in [("expected", expected, actual), ("got", actual, expected)] {
+        for line in text.lines() {
+            if !other.lines().any(|other_line| other_line == line) {
+                let client = line.split(',').next().and_then(|id| id.parse::<u16>().ok());
+                lines.push((client, label, line));
+            }
+        }
+    }
+    if lines.is_empty() {
+        return "  only the order of the lines or a line break differs".to_owned();
+    }
+    lines.sort_unstable();
+    let lines: Vec<_> = lines
+        .iter()
+        .map(|(_, label, line)| format!("  {label:<8}  {line}"))
+        .collect();
+    lines.join("\n")
+}
+
+#[test]
+fn every_fixture_gives_its_expected_output() -> io::Result<()> {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let mut cases = BTreeSet::new();
+    for entry in fs::read_dir(&folder)? {
+        let name = entry?.file_name().to_string_lossy().into_owned();
+        if let Some(case) = name.strip_suffix(".csv") {
+            cases.insert(case.trim_end_matches(".expected").to_owned());
+        }
+    }
+    assert!(!cases.is_empty(), "there are no fixtures");
+
+    let mut problems = Vec::new();
+    for case in &cases {
+        problems.extend(check_fixture(&folder, case)?);
+    }
+    assert!(problems.is_empty(), "\n\n{}\n", problems.join("\n\n"));
+    Ok(())
 }
 
 #[test]
