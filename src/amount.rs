@@ -8,6 +8,10 @@ use thiserror::Error;
 
 const MAX_DECIMALS: u32 = 4;
 
+// The largest value that `Decimal` can hold with four decimals, about 7.9 × 10^24. Above it,
+// `Decimal` silently rounds sums and can panic when it prints.
+const MAX: Decimal = Decimal::from_parts(u32::MAX, u32::MAX, u32::MAX, false, MAX_DECIMALS);
+
 /// An exact amount of money. It can be negative, because a balance can be.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Amount(Decimal);
@@ -24,16 +28,20 @@ pub enum ParseAmountError {
 }
 
 impl Amount {
-    /// Adds two amounts, or returns `None` on overflow.
+    /// Adds two amounts, or returns `None` if the sum is too large to be exact.
     #[must_use]
     pub fn checked_add(self, other: Self) -> Option<Self> {
-        self.0.checked_add(other.0).map(Self)
+        self.0.checked_add(other.0).and_then(Self::exact)
     }
 
-    /// Subtracts `other`, or returns `None` on overflow.
+    /// Subtracts `other`, or returns `None` if the result is too large to be exact.
     #[must_use]
     pub fn checked_sub(self, other: Self) -> Option<Self> {
-        self.0.checked_sub(other.0).map(Self)
+        self.0.checked_sub(other.0).and_then(Self::exact)
+    }
+
+    fn exact(value: Decimal) -> Option<Self> {
+        (value.abs() <= MAX).then_some(Self(value))
     }
 }
 
@@ -55,7 +63,7 @@ impl FromStr for Amount {
         if value.scale() > MAX_DECIMALS {
             return Err(ParseAmountError::TooManyDecimals(text.to_owned()));
         }
-        Ok(Self(value))
+        Self::exact(value).ok_or_else(unreadable)
     }
 }
 
@@ -81,6 +89,10 @@ mod tests {
             ("1.5", "1.5000"),
             ("1.0000", "1.0000"),
             ("-80", "-80.0000"),
+            (
+                "7922816251426433759354395.0335",
+                "7922816251426433759354395.0335",
+            ),
         ] {
             assert_eq!(amount(text).to_string(), printed);
         }
@@ -119,6 +131,10 @@ mod tests {
         for text in [
             "1234567890123456789012345678.12345",
             "99999999999999999999999999999999",
+            // `Decimal` holds these two, but without room for four decimals. It even panics when
+            // it prints the second one.
+            "7922816251426433759354396",
+            "1000000000000000000000000000",
         ] {
             let unreadable = ParseAmountError::Unreadable(text.to_owned());
             assert_eq!(text.parse::<Amount>(), Err(unreadable));
@@ -142,10 +158,11 @@ mod tests {
     }
 
     #[test]
-    fn returns_none_on_overflow() {
-        let largest = amount("79228162514264337593543950335");
-        let smallest = amount("-79228162514264337593543950335");
-        assert_eq!(largest.checked_add(amount("1")), None);
-        assert_eq!(smallest.checked_sub(amount("1")), None);
+    fn returns_none_instead_of_rounding_a_sum() {
+        let largest = amount("7922816251426433759354395.0335");
+        let smallest = amount("-7922816251426433759354395.0335");
+        let step = amount("0.0001");
+        assert_eq!(largest.checked_add(step), None);
+        assert_eq!(smallest.checked_sub(step), None);
     }
 }
