@@ -6,6 +6,8 @@ edition = "2024"
 rust-version = "1.85"
 
 [dependencies]
+rust_decimal = { version = "1.43.0", default-features = false }
+thiserror = "2.0.21"
 
 [lints.rust]
 unsafe_code = "forbid"

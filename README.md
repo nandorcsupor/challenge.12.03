@@ -40,7 +40,7 @@ The types rule out some mistakes:
 - An account stores `available` and `held`. The total is always calculated, so the three cannot drift apart.
 - The matches over action and state have no catch-all arm, so a new one does not compile until it is handled.
 
-There are three error types, so a failed read cannot be skipped like a bad row:
+`run` tells three error types apart, so a failed read cannot be skipped like a bad row:
 
 | Type | Comes from | What `run` does with it |
 | --- | --- | --- |
