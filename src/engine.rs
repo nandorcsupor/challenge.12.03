@@ -1,6 +1,6 @@
 //! The transactions and the rules for applying them to the accounts.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use thiserror::Error;
 
@@ -49,12 +49,44 @@ pub enum Declined {
     BalanceTooLarge,
     #[error("there is no deposit with the transaction ID {0}")]
     UnknownDeposit(TxId),
+    #[error("the deposit belongs to another client")]
+    WrongClient,
+    #[error("the deposit is already disputed")]
+    AlreadyDisputed,
+}
+
+/// A deposit that went through. A dispute, resolve or chargeback can refer to it later.
+#[derive(Clone, Copy, Debug)]
+struct Deposit {
+    client: ClientId,
+    amount: Amount,
+    state: DepositState,
+}
+
+/// Where a deposit stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum DepositState {
+    Settled,
+    Disputed,
+}
+
+impl DepositState {
+    /// Returns the state after a dispute, or the reason why there cannot be one.
+    fn dispute(self) -> Result<Self, Declined> {
+        match self {
+            Self::Settled => Ok(Self::Disputed),
+            Self::Disputed => Err(Declined::AlreadyDisputed),
+        }
+    }
 }
 
 /// Applies transactions to the accounts of all clients.
 #[derive(Debug, Default)]
 pub struct Engine {
     accounts: BTreeMap<ClientId, Account>,
+    // The deposits that went through, because any of them can be disputed later.
+    deposits: HashMap<TxId, Deposit>,
+    // The IDs of withdrawals and declined deposits. They are only needed to notice a repeat.
     used_ids: HashSet<TxId>,
 }
 
@@ -63,31 +95,63 @@ impl Engine {
     ///
     /// # Errors
     ///
-    /// Returns the reason if the transaction is declined. No balance has changed then.
+    /// Returns the reason if the transaction is declined. No balance and no deposit has changed
+    /// then.
     pub fn process(&mut self, transaction: Transaction) -> Result<(), Declined> {
         let Transaction { client, tx, action } = transaction;
         let account = self.accounts.entry(client).or_default();
-        let available = match action {
+
+        if let Action::Deposit(amount) | Action::Withdrawal(amount) = action {
+            // The ID comes first: it is used up even if the transaction is declined, so that a
+            // replay cannot go through later.
+            if self.deposits.contains_key(&tx) || !self.used_ids.insert(tx) {
+                return Err(Declined::RepeatedId(tx));
+            }
+            if amount <= Amount::default() || amount > Amount::from(MAX_AMOUNT) {
+                return Err(Declined::AmountOutOfRange(amount));
+            }
+        }
+
+        let (available, held, deposit) = match action {
             Action::Deposit(amount) => {
-                use_id_and_check_amount(&mut self.used_ids, tx, amount)?;
-                account.available().checked_add(amount)
+                let available = account.available().checked_add(amount);
+                let deposit = Deposit {
+                    client,
+                    amount,
+                    state: DepositState::Settled,
+                };
+                (available, Some(account.held()), Some(deposit))
             }
             Action::Withdrawal(amount) => {
-                use_id_and_check_amount(&mut self.used_ids, tx, amount)?;
                 if amount > account.available() {
                     return Err(Declined::NotEnoughAvailable);
                 }
-                account.available().checked_sub(amount)
+                let available = account.available().checked_sub(amount);
+                (available, Some(account.held()), None)
             }
-            // Deposits are not stored yet, so none of these can find one.
-            Action::Dispute | Action::Resolve | Action::Chargeback => {
-                return Err(Declined::UnknownDeposit(tx));
+            Action::Dispute => {
+                let deposit = find_deposit(&self.deposits, client, tx)?;
+                let state = deposit.state.dispute()?;
+                // This goes below zero if the client has already withdrawn the money.
+                let available = account.available().checked_sub(deposit.amount);
+                let held = account.held().checked_add(deposit.amount);
+                (available, held, Some(Deposit { state, ..deposit }))
             }
+            // Not built yet.
+            Action::Resolve | Action::Chargeback => return Err(Declined::UnknownDeposit(tx)),
         };
-        let held = account.held();
         available
-            .and_then(|available| account.set_balances(available, held))
-            .ok_or(Declined::BalanceTooLarge)
+            .zip(held)
+            .and_then(|(available, held)| account.set_balances(available, held))
+            .ok_or(Declined::BalanceTooLarge)?;
+
+        // Nothing can fail from here on, so a deposit never changes without the balances.
+        if let Some(deposit) = deposit {
+            // From now on the deposit shows that its ID is used.
+            self.used_ids.remove(&tx);
+            self.deposits.insert(tx, deposit);
+        }
+        Ok(())
     }
 
     /// Returns all accounts in the order of their client ID.
@@ -97,21 +161,18 @@ impl Engine {
     }
 }
 
-/// Uses up the ID of a deposit or withdrawal and checks its amount.
-fn use_id_and_check_amount(
-    used_ids: &mut HashSet<TxId>,
+/// Finds the deposit that a dispute, resolve or chargeback refers to.
+fn find_deposit(
+    deposits: &HashMap<TxId, Deposit>,
+    client: ClientId,
     tx: TxId,
-    amount: Amount,
-) -> Result<(), Declined> {
-    // The ID comes first: it is used up even if the transaction is declined, so that a replay
-    // cannot go through later.
-    if !used_ids.insert(tx) {
-        return Err(Declined::RepeatedId(tx));
+) -> Result<Deposit, Declined> {
+    let deposit = deposits.get(&tx).ok_or(Declined::UnknownDeposit(tx))?;
+    // One client must not be able to hold or reverse the money of another.
+    if deposit.client != client {
+        return Err(Declined::WrongClient);
     }
-    if amount <= Amount::default() || amount > Amount::from(MAX_AMOUNT) {
-        return Err(Declined::AmountOutOfRange(amount));
-    }
-    Ok(())
+    Ok(*deposit)
 }
 
 #[cfg(test)]
@@ -119,6 +180,7 @@ mod tests {
     use super::*;
 
     const CLIENT: ClientId = 1;
+    const OTHER_CLIENT: ClientId = 2;
 
     fn amount(text: &str) -> Amount {
         text.parse().unwrap()
@@ -139,6 +201,21 @@ mod tests {
 
     fn available(engine: &Engine) -> Amount {
         engine.accounts()[&CLIENT].available()
+    }
+
+    /// Returns an engine with a deposit of 5 in the given state. Its ID is 1.
+    fn engine_with_deposit(state: DepositState) -> Engine {
+        let steps: &[Action] = match state {
+            DepositState::Settled => &[],
+            DepositState::Disputed => &[Action::Dispute],
+        };
+        let mut engine = Engine::default();
+        engine.process(deposit(1, "5")).unwrap();
+        for &action in steps {
+            engine.process(transaction(1, action)).unwrap();
+        }
+        assert_eq!(engine.deposits[&1].state, state);
+        engine
     }
 
     #[test]
@@ -200,5 +277,58 @@ mod tests {
             assert_eq!(available(&engine), amount("0"));
             assert_eq!(engine.process(deposit(1, "5")), Ok(()));
         }
+    }
+
+    #[test]
+    fn follows_the_state_table() {
+        use DepositState::{Disputed, Settled};
+        // The table in the README, with the reason for every action that is declined.
+        for (before, action, result, after) in [
+            (Settled, Action::Dispute, Ok(()), Disputed),
+            (
+                Disputed,
+                Action::Dispute,
+                Err(Declined::AlreadyDisputed),
+                Disputed,
+            ),
+        ] {
+            let mut engine = engine_with_deposit(before);
+            assert_eq!(engine.process(transaction(1, action)), result);
+            assert_eq!(engine.deposits[&1].state, after);
+        }
+    }
+
+    #[test]
+    fn leaves_the_deposit_of_another_client_alone() {
+        let mut engine = engine_with_deposit(DepositState::Settled);
+        let result = engine.process(Transaction {
+            client: OTHER_CLIENT,
+            tx: 1,
+            action: Action::Dispute,
+        });
+        assert_eq!(result, Err(Declined::WrongClient));
+        assert_eq!(engine.deposits[&1].state, DepositState::Settled);
+    }
+
+    #[test]
+    fn stores_the_id_of_an_accepted_deposit_only_once() {
+        // Only the memory would show a second one, so no fixture can.
+        let mut engine = Engine::default();
+        engine.process(deposit(1, "5")).unwrap();
+        engine.process(withdrawal(2, "3")).unwrap();
+        assert!(engine.deposits.contains_key(&1));
+        assert_eq!(engine.used_ids, HashSet::from([2]));
+    }
+
+    #[test]
+    fn stores_no_deposit_if_the_balance_would_be_too_large() {
+        // `MAX_AMOUNT` keeps every input far away from this limit, so the test starts at it.
+        let mut engine = Engine::default();
+        let account = engine.accounts.entry(CLIENT).or_default();
+        let largest = amount("7922816251426433759354395.0335");
+        account.set_balances(largest, amount("0")).unwrap();
+        let result = engine.process(deposit(1, "5"));
+        assert_eq!(result, Err(Declined::BalanceTooLarge));
+        assert!(engine.deposits.is_empty());
     }
 }

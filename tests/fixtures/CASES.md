@@ -13,8 +13,9 @@ Each case is `<case>.csv` with its expected output in `<case>.expected.csv`. `te
 | `amounts` | Which amounts and spellings are accepted, declined or malformed, and that amounts are kept exact | See below |
 | `repeated_ids` | A transaction ID counts once, unless its first row was malformed or only a dispute, resolve or chargeback had named it | See below |
 | `declined_only` | A file with only declined rows lists every client with zero balances | See below |
+| `disputes` | What a dispute holds, which disputes are declined, and what may stand in the amount | See below |
 
-In the cases below every client stands for one rule. Nothing is held and no account is locked.
+In the cases below every client stands for one rule, or two clients if the rule is about two. Nothing is held and no account is locked, unless the table has a column for it. The total is always `available` plus `held`.
 
 ## `deposits_and_withdrawals`
 
@@ -94,3 +95,25 @@ In the cases below every client stands for one rule. Nothing is held and no acco
 | 14 | Dispute for an unknown ID | 0 |
 | 15 | Resolve for an unknown ID | 0 |
 | 16 | Chargeback for an unknown ID, which must not lock the account | 0 |
+
+## `disputes`
+
+| Client | Rule | Available | Held |
+| --- | --- | --- | --- |
+| 11 | A dispute holds only its own deposit: taking out 110 is declined, taking out the other 100 is not | 60 + 25.5 + 40 − 25.5 − 100 = 0 | 25.5 |
+| 12 | Two disputes are open at the same time | 45 + 20 − 45 − 20 = 0 | 45 + 20 = 65 |
+| 13 | The disputed money was already withdrawn | 70 − 48 − 70 = −48 | 70 |
+| 14 | A withdrawal of 10 while `available` is below zero is declined | 90 − 65 − 90 = −65 | 90 |
+| 15 | A deposit brings `available` from −30 back to zero | 80 − 30 − 80 + 30 = 0 | 80 |
+| 16 | A dispute of a withdrawal is declined | 75 − 20 = 55 | 0 |
+| 17 | A dispute of a declined deposit, here 3 × 10^15, is declined | 0 | 0 |
+| 18 | A second dispute of the same deposit is declined while the first is open | 52 + 95 − 52 = 95 | 52 |
+| 19 | The ID was repeated by a declined deposit of 24, and the dispute holds the first amount | 66 − 66 = 0 | 66 |
+| 20 | Client 21 disputes this client's deposit: declined | 58 | 0 |
+| 21 | Disputes the deposit of client 20 and keeps their own money | 77 | 0 |
+| 22 | Client 23 disputes this client's deposit: declined | 39 | 0 |
+| 23 | Appears only in the dispute of client 22's deposit and is still listed | 0 | 0 |
+| 24 | The dispute carries another amount, 31, which is ignored | 84 − 84 = 0 | 84 |
+| 25 | The dispute carries an unreadable amount, which is ignored | 47 − 47 = 0 | 47 |
+| 26 | A comma in the amount of the dispute makes five values: malformed | 1250 | 0 |
+| 27 | The dispute has no last comma | 68 − 68 = 0 | 68 |
