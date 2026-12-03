@@ -7,13 +7,13 @@
 
 ## How I worked
 
-1. Requirements. Claude read the brief and listed the requirements and the gaps. The `spec-auditor` subagent checked the list of decisions and found more gaps. I decided each gap; the decisions are the Assumptions table in `README.md`.
+1. Requirements. Claude read the brief and listed the requirements and the gaps. The `spec-auditor` subagent checked the list of decisions and found more gaps. I decided each gap; the decisions are under Assumptions in `README.md`.
 2. Plan. Claude proposed a plan for each step, and I approved or changed it before any code. The `architect` subagent reviewed the design while the program was still empty.
 3. Tests first. The `test-author` subagent wrote the fixture cases for deposits and withdrawals from the brief and the Assumptions table, and a hook kept it out of `src/`. Claude recalculated the expected outputs with a separate script, `spec-auditor` checked them, and I signed them off before the engine was written. The five cases for quoted input are older. Claude wrote them itself, also while the program was still empty.
 4. Small steps. Each step has its own branch with small commits, and I merge it myself.
 5. Review. `/review-gate` runs `rust-reviewer` and `spec-auditor` in parallel, and `architect` as well when the structure changes. Then I read the diff myself and triage every finding.
 
-## Guardrails the tools could not skip
+## Guardrails
 
 - Clippy rejects `unwrap`, `expect`, `panic!`, indexing, floats and unchecked arithmetic outside tests (`Cargo.toml` and `clippy.toml`), and the gate fails on every finding.
 - A Stop hook keeps Claude working until format, clippy and tests pass whenever Rust sources changed.
