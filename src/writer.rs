@@ -30,3 +30,23 @@ pub fn write_accounts(
     csv.flush()?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn prints_every_balance_in_its_own_column() {
+        let mut account = Account::default();
+        let (available, held) = ("-1.5".parse().unwrap(), "4".parse().unwrap());
+        account.set_balances(available, held).unwrap();
+        account.lock();
+
+        let mut output = Vec::new();
+        write_accounts(&mut output, &BTreeMap::from([(7, account)])).unwrap();
+        assert_eq!(
+            String::from_utf8(output).unwrap(),
+            "client,available,held,total,locked\n7,-1.5000,4.0000,2.5000,true\n"
+        );
+    }
+}
