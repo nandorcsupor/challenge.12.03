@@ -75,6 +75,10 @@ fn skipped_rows_are_reported() -> io::Result<()> {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert_eq!(output.status.code(), Some(0), "{stderr}");
     assert!(
+        stderr.contains("row 1 skipped: the withdrawal is more than"),
+        "{stderr}"
+    );
+    assert!(
         stderr.contains("row 2 skipped: the client \"abc\""),
         "{stderr}"
     );

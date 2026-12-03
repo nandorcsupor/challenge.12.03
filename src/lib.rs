@@ -6,10 +6,11 @@ pub mod engine;
 pub mod reader;
 pub mod writer;
 
+use std::fmt::Display;
 use std::io::{self, Read, Write};
 
 use crate::engine::Engine;
-use crate::reader::{Malformed, Reader};
+use crate::reader::Reader;
 
 /// The reason why the whole run has to stop.
 #[derive(Debug, thiserror::Error)]
@@ -37,7 +38,11 @@ pub fn run(input: impl Read, output: impl Write) -> Result<(), Error> {
     let mut any_malformed = false;
     for (number, row) in (1..).zip(Reader::new(input)?) {
         match row? {
-            Ok(transaction) => engine.process(transaction),
+            Ok(transaction) => {
+                if let Err(reason) = engine.process(transaction) {
+                    report_skipped(number, &reason);
+                }
+            }
             Err(reason) => {
                 any_malformed = true;
                 report_skipped(number, &reason);
@@ -52,7 +57,7 @@ pub fn run(input: impl Read, output: impl Write) -> Result<(), Error> {
 }
 
 /// Reports a skipped row. The number does not count the header and blank lines.
-fn report_skipped(number: u64, reason: &Malformed) {
+fn report_skipped(number: u64, reason: &impl Display) {
     // `eprintln!` would panic if nobody reads stderr any more.
     let _ = writeln!(io::stderr(), "row {number} skipped: {reason}");
 }

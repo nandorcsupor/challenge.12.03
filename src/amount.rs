@@ -45,6 +45,13 @@ impl Amount {
     }
 }
 
+impl From<u64> for Amount {
+    fn from(value: u64) -> Self {
+        // Every `u64` is far below `MAX`.
+        Self(Decimal::from(value))
+    }
+}
+
 impl FromStr for Amount {
     type Err = ParseAmountError;
 
