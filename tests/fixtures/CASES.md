@@ -17,6 +17,11 @@ Each case is `<case>.csv` with its expected output in `<case>.expected.csv`. `te
 | `resolves` | What a resolve releases, which resolves are declined, and what may stand in the amount | See below |
 | `chargebacks` | What a chargeback takes and locks, which chargebacks are declined, and what may stand in the amount | See below |
 | `locked` | What a locked account still accepts, and that the IDs of rows it declines are used up | See below |
+| `malformed_rows` | A row that does not fit the input format changes nothing, and the rows around it still count | See below |
+| `invalid_utf8` | A broken byte anywhere in a row costs that row and no other | See below |
+| `whitespace` | Spaces, tabs, Windows line endings and blank lines change nothing | See below |
+| `column_order` | Columns are read by name, here with the amount first. The file also starts with a byte order mark, as Excel writes it, and its last row has no line break | See below |
+| `header_only` | A file with only a header and blank lines of every kind is not an error | There are no rows, so the output is only its header. |
 
 In the cases below every client stands for one rule, or two clients if the rule is about two. Nothing is held and no account is locked, unless the table has a column for it. The total is always `available` plus `held`.
 
@@ -174,3 +179,66 @@ Every account that is locked was locked by a chargeback of its first deposit.
 | 18 | Repeats ID 172 of client 17: the deposit of 61 is declined | 0 | 0 | no |
 | 19 | Uses ID 193 first, for a withdrawal of 42 that is declined because of the lock | 29 + 97 − 29 = 97 | 29 − 29 = 0 | yes |
 | 20 | Repeats ID 193 of client 19: the deposit of 56 is declined | 0 | 0 | no |
+
+## `malformed_rows`
+
+Clients 11 to 25 each start with a valid deposit. The rows after it are malformed, so only that deposit counts.
+
+| Client | Rule | Available | Held |
+| --- | --- | --- | --- |
+| 11 | Unknown type, `refund`: the 36 is malformed | 88 | 0 |
+| 12 | Type with a capital letter, `Withdrawal`: the 24 is malformed | 61 | 0 |
+| 13 | Empty type: the 15 is malformed | 47 | 0 |
+| 14 | Empty client ID: the 23 is malformed, and there is no client 0 | 52 | 0 |
+| 15 | Client ID that is not a number, `15x`: the 14 is malformed | 69 | 0 |
+| 16 | Negative client ID, `-16`: the 27 is malformed | 34 | 0 |
+| 17 | Client ID with decimals, `17.0`: the 18 is malformed | 75 | 0 |
+| 18 | Client ID above 65535: the 29 is malformed. 65554 is 65536 + 18, so it would wrap around to this client | 43 | 0 |
+| 19 | Empty transaction ID: the 17 is malformed | 56 | 0 |
+| 20 | Transaction ID that is not a number, `202x`: the 13 is malformed | 81 | 0 |
+| 21 | Negative transaction ID, `-212`: the 26 is malformed | 38 | 0 |
+| 22 | Transaction ID with decimals, `222.0`: the 32 is malformed | 94 | 0 |
+| 23 | Transaction ID above 4294967295: the dispute and the 21 are malformed. The dispute names 4294967296 + 231, so it would wrap around to the deposit of 65 | 65 | 0 |
+| 24 | A fifth value, `note`: the 16 is malformed | 72 | 0 |
+| 25 | Only an extra comma at the end: the 33 is malformed | 49 | 0 |
+| 26 | A deposit with only its type and client: malformed | Not listed | Not listed |
+| 27 | A dispute with only its type and client: malformed | Not listed | Not listed |
+| 28 | The only row has a valid client ID but an unknown type: malformed | Not listed | Not listed |
+| 29 | An unclosed quote in the amount of a dispute is ignored with the amount, so the dispute counts | 57 − 57 = 0 | 57 |
+| 30 | A malformed withdrawal of 35 and a malformed dispute stand between two valid rows | 120 − 50 = 70 | 0 |
+
+## `invalid_utf8`
+
+| Client | Rule | Result |
+| --- | --- | --- |
+| 11 | Broken byte in the type: the deposit of 25 is malformed | 60 |
+| 12 | Broken byte in the client ID: the deposit of 19 is malformed | 44 |
+| 13 | Broken byte in the transaction ID: the deposit of 28 is malformed | 71 |
+| 14 | Broken byte in the amount, directly before the line break: the withdrawal of 35 is malformed | 92 |
+| 15 | Broken byte in the amount of a dispute: malformed, so nothing is held and the withdrawal after it goes through | 53 − 20 = 33 |
+
+## `whitespace`
+
+The column names have spaces and tabs around them, `tx` has spaces inside its quotes, and the header ends with a Windows line ending. Four blank lines stand before the header: empty, only spaces, only tabs, and empty with a Windows line ending. The same four kinds follow the rows of clients 11 to 14. The file ends with a line of two spaces that has no line break.
+
+| Client | Rule | Available | Held |
+| --- | --- | --- | --- |
+| 11 | Spaces around every value | 63.5 | 0 |
+| 12 | Tabs around every value | 27.75 | 0 |
+| 13 | Spaces and tabs inside the quotes of every value, and a space and a Windows line ending after the last quote | 42 | 0 |
+| 14 | Windows line ending after a deposit | 58.25 | 0 |
+| 15 | A carriage return between the 6 and the 500 of an amount stays in it: malformed | 84 | 0 |
+| 16 | Windows line ending after a dispute with its last comma | 76 − 76 = 0 | 76 |
+| 17 | Windows line ending after a dispute without its last comma | 39 − 39 = 0 | 39 |
+
+## `column_order`
+
+The order is `amount,tx,client,type`.
+
+| Client | Rule | Available | Held | Locked |
+| --- | --- | --- | --- | --- |
+| 11 | Deposit and withdrawal | 86 − 31.5 = 54.5 | 0 | no |
+| 12 | A dispute with an empty amount counts | 64 − 64 = 0 | 64 | no |
+| 13 | A dispute that leaves out the amount and its comma is malformed, because the missing last value is now the type | 58 | 0 | no |
+| 14 | Resolve | 47 − 47 + 47 = 47 | 47 − 47 = 0 | no |
+| 15 | Chargeback, in a last row without a line break | 73 − 73 = 0 | 73 − 73 = 0 | yes |

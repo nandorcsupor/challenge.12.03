@@ -1,0 +1,13 @@
+﻿amount,tx,client,type
+86,111,11,deposit
+31.5,112,11,withdrawal
+64,121,12,deposit
+,121,12,dispute
+58,131,13,deposit
+131,13,dispute
+47,141,14,deposit
+,141,14,dispute
+,141,14,resolve
+73,151,15,deposit
+,151,15,dispute
+,151,15,chargeback
