@@ -303,7 +303,11 @@ mod tests {
     #[test]
     fn refuses_a_row_with_more_than_four_values() {
         // The first one must not become a deposit of 1.
-        for row in ["deposit,1,2,1,000.50", "dispute,1,2,1,000.50"] {
+        for row in [
+            "deposit,1,2,1,000.50",
+            "dispute,1,2,1,000.50",
+            "dispute,1,2,\"1,000.50\"",
+        ] {
             assert_eq!(read_row(row), Err(Malformed::TooManyValues(5)));
         }
     }
