@@ -14,6 +14,7 @@ Each case is `<case>.csv` with its expected output in `<case>.expected.csv`. `te
 | `repeated_ids` | A transaction ID counts once, unless its first row was malformed or only a dispute, resolve or chargeback had named it | See below |
 | `declined_only` | A file with only declined rows lists every client with zero balances | See below |
 | `disputes` | What a dispute holds, which disputes are declined, and what may stand in the amount | See below |
+| `resolves` | What a resolve releases, which resolves are declined, and what may stand in the amount | See below |
 
 In the cases below every client stands for one rule, or two clients if the rule is about two. Nothing is held and no account is locked, unless the table has a column for it. The total is always `available` plus `held`.
 
@@ -117,3 +118,19 @@ In the cases below every client stands for one rule, or two clients if the rule 
 | 25 | The dispute carries an unreadable amount, which is ignored | 47 − 47 = 0 | 47 |
 | 26 | A comma in the amount of the dispute makes five values: malformed | 1250 | 0 |
 | 27 | The dispute has no last comma | 68 − 68 = 0 | 68 |
+
+## `resolves`
+
+| Client | Rule | Available | Held |
+| --- | --- | --- | --- |
+| 11 | A resolve releases the money, so it can be withdrawn again | 55 − 55 + 55 − 41.5 = 13.5 | 55 − 55 = 0 |
+| 12 | A resolve ends only one of two open disputes | 46 + 29 − 46 − 29 + 46 = 46 | 46 + 29 − 46 = 29 |
+| 13 | A resolve of the 37, which is not disputed, is declined while the 82 is disputed | 82 + 37 − 82 = 37 | 82 |
+| 14 | A second resolve is declined | 63 − 63 + 63 = 63 | 63 − 63 = 0 |
+| 15 | A deposit can be disputed again after a resolve | 74 − 74 + 74 − 74 = 0 | 74 − 74 + 74 = 74 |
+| 16 | A resolve brings `available` back from −57 | 92 − 57 − 92 + 92 = 35 | 92 − 92 = 0 |
+| 17 | Client 18 resolves this client's open dispute: declined | 48 − 48 = 0 | 48 |
+| 18 | Resolves the dispute of client 17, and their own dispute stays open | 81 − 81 = 0 | 81 |
+| 19 | The resolve carries another amount, 27, which is ignored | 96 − 96 + 96 = 96 | 96 − 96 = 0 |
+| 20 | The resolve carries an unreadable amount, which is ignored | 53 − 53 + 53 = 53 | 53 − 53 = 0 |
+| 21 | The resolve has no last comma | 71.25 − 71.25 + 71.25 = 71.25 | 71.25 − 71.25 = 0 |

@@ -53,6 +53,8 @@ pub enum Declined {
     WrongClient,
     #[error("the deposit is already disputed")]
     AlreadyDisputed,
+    #[error("the deposit is not disputed")]
+    NotDisputed,
 }
 
 /// A deposit that went through. A dispute, resolve or chargeback can refer to it later.
@@ -76,6 +78,15 @@ impl DepositState {
         match self {
             Self::Settled => Ok(Self::Disputed),
             Self::Disputed => Err(Declined::AlreadyDisputed),
+        }
+    }
+
+    /// Returns the state after a resolve, or the reason why there cannot be one.
+    fn resolve(self) -> Result<Self, Declined> {
+        match self {
+            Self::Settled => Err(Declined::NotDisputed),
+            // Only a chargeback is final, so the deposit can be disputed again.
+            Self::Disputed => Ok(Self::Settled),
         }
     }
 }
@@ -137,8 +148,15 @@ impl Engine {
                 let held = account.held().checked_add(deposit.amount);
                 (available, held, Some(Deposit { state, ..deposit }))
             }
+            Action::Resolve => {
+                let deposit = find_deposit(&self.deposits, client, tx)?;
+                let state = deposit.state.resolve()?;
+                let available = account.available().checked_add(deposit.amount);
+                let held = account.held().checked_sub(deposit.amount);
+                (available, held, Some(Deposit { state, ..deposit }))
+            }
             // Not built yet.
-            Action::Resolve | Action::Chargeback => return Err(Declined::UnknownDeposit(tx)),
+            Action::Chargeback => return Err(Declined::UnknownDeposit(tx)),
         };
         available
             .zip(held)
@@ -281,33 +299,36 @@ mod tests {
 
     #[test]
     fn follows_the_state_table() {
+        use Action::{Dispute, Resolve};
         use DepositState::{Disputed, Settled};
         // The table in the README, with the reason for every action that is declined.
-        for (before, action, result, after) in [
-            (Settled, Action::Dispute, Ok(()), Disputed),
-            (
-                Disputed,
-                Action::Dispute,
-                Err(Declined::AlreadyDisputed),
-                Disputed,
-            ),
+        for (before, action, expected) in [
+            (Settled, Dispute, Ok(Disputed)),
+            (Settled, Resolve, Err(Declined::NotDisputed)),
+            (Disputed, Dispute, Err(Declined::AlreadyDisputed)),
+            (Disputed, Resolve, Ok(Settled)),
         ] {
             let mut engine = engine_with_deposit(before);
-            assert_eq!(engine.process(transaction(1, action)), result);
-            assert_eq!(engine.deposits[&1].state, after);
+            let result = engine.process(transaction(1, action));
+            let after = engine.deposits[&1].state;
+            match expected {
+                Ok(state) => assert_eq!((result, after), (Ok(()), state)),
+                // A declined action leaves the state as it was.
+                Err(reason) => assert_eq!((result, after), (Err(reason), before)),
+            }
         }
     }
 
     #[test]
     fn leaves_the_deposit_of_another_client_alone() {
-        let mut engine = engine_with_deposit(DepositState::Settled);
-        let result = engine.process(Transaction {
-            client: OTHER_CLIENT,
-            tx: 1,
-            action: Action::Dispute,
-        });
-        assert_eq!(result, Err(Declined::WrongClient));
-        assert_eq!(engine.deposits[&1].state, DepositState::Settled);
+        use DepositState::{Disputed, Settled};
+        for (state, action) in [(Settled, Action::Dispute), (Disputed, Action::Resolve)] {
+            let mut engine = engine_with_deposit(state);
+            let mut transaction = transaction(1, action);
+            transaction.client = OTHER_CLIENT;
+            assert_eq!(engine.process(transaction), Err(Declined::WrongClient));
+            assert_eq!(engine.deposits[&1].state, state);
+        }
     }
 
     #[test]
