@@ -2,7 +2,7 @@
 
 use std::io::Read;
 
-use csv::{ErrorKind, StringRecord};
+use csv::{ErrorKind, StringRecord, Terminator};
 use thiserror::Error;
 
 use crate::Error;
@@ -50,6 +50,9 @@ impl<R: Read> Reader<R> {
             // With quoting on, an unclosed quote swallows every line after it. `clean` handles
             // quotes instead.
             .quoting(false)
+            // By default a lone `\r` inside a value ends the row too. `clean` trims the `\r` of
+            // Windows line endings.
+            .terminator(Terminator::Any(b'\n'))
             .from_reader(input);
         let mut record = StringRecord::new();
         read_line(&mut csv, &mut record).map_err(Error::Read)?;
@@ -253,6 +256,14 @@ mod tests {
     }
 
     #[test]
+    fn a_carriage_return_does_not_cut_a_row_in_two() {
+        // The first half would be a deposit of 1.
+        let row = read_row("deposit,1,2,1\r000");
+        let unreadable = ParseAmountError::Unreadable("1\r000".to_owned());
+        assert_eq!(row, Err(Malformed::Amount(unreadable)));
+    }
+
+    #[test]
     fn invalid_utf8_costs_only_its_own_row() {
         // The bad byte is in an amount that would be ignored.
         let rows = read([HEADER.as_bytes(), b"dispute,1,1,\xFF\ndeposit,1,2,5\n"].concat());
@@ -261,7 +272,7 @@ mod tests {
 
     #[test]
     fn skips_blank_lines() {
-        let rows = read(format!("{HEADER}\n   \ndeposit,1,2,5\n\t\n\n"));
+        let rows = read(format!("{HEADER}\n   \n\r\ndeposit,1,2,5\r\n\t\n\n"));
         assert_eq!(rows, [Ok(deposit(1, 2, "5"))]);
     }
 
