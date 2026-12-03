@@ -99,13 +99,17 @@ fn files() -> impl Strategy<Value = Vec<u8>> {
         .prop_map(|(header, lines)| [header.as_bytes(), &lines.concat()].concat())
 }
 
-/// Runs the program on a file. Every test needs its own file name.
+/// Runs the program on a file. Every test needs its own name for it. The process ID keeps two test
+/// runs at the same time from overwriting each other's file.
 fn run(name: &str, file: &[u8]) -> io::Result<Output> {
+    let name = format!("{name}-{}.csv", std::process::id());
     let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
     fs::write(&path, file)?;
-    Command::new(env!("CARGO_BIN_EXE_payments-engine"))
-        .arg(path)
-        .output()
+    let output = Command::new(env!("CARGO_BIN_EXE_payments-engine"))
+        .arg(&path)
+        .output()?;
+    fs::remove_file(path)?;
+    Ok(output)
 }
 
 proptest! {
@@ -182,13 +186,13 @@ proptest! {
 
     #[test]
     fn the_same_file_always_gives_the_same_output(file in files()) {
-        let first = run("same_file.csv", &file)?;
-        prop_assert_eq!(run("same_file.csv", &file)?, first);
+        let first = run("same_file", &file)?;
+        prop_assert_eq!(run("same_file", &file)?, first);
     }
 
     #[test]
     fn no_file_crashes_the_program(file in files()) {
-        let output = run("any_file.csv", &file)?;
+        let output = run("any_file", &file)?;
         let code = output.status.code();
         prop_assert!(matches!(code, Some(0 | 1)), "{output:?}");
         // There is at least the header, or nothing at all if the run failed.
