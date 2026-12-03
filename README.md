@@ -5,7 +5,7 @@ TODO: one paragraph on what the program does.
 ## Usage
 
 ```sh
-cargo run -- transactions.csv > accounts.csv
+cargo run -- input.csv > output.csv
 ```
 
 TODO: input and output format in two lines; where rejected rows are reported.

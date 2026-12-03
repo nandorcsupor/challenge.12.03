@@ -3,6 +3,10 @@
 # The brief, the forbidden-words list, the prompt log and the transcripts. Never committed.
 /.private/
 
+# Copies of the brief or the transcripts that end up somewhere else.
+*.pdf
+*.zip
+
 # Personal Claude Code files
 /.claude/settings.local.json
 /.claude/gate.off

@@ -19,7 +19,7 @@ I used AI tools throughout this exercise, as the brief allows. I planned the wor
 
 ## Guardrails the tools could not skip
 
-- The compiler rejects `unwrap`, `expect`, `panic!`, indexing, floats and unchecked arithmetic outside tests (`Cargo.toml` lints).
+- Clippy rejects `unwrap`, `expect`, `panic!`, indexing, floats and unchecked arithmetic outside tests (`Cargo.toml` and `clippy.toml`), and the gate fails on every finding.
 - A Stop hook keeps Claude working until format, clippy and tests pass whenever Rust sources changed.
 - A pre-commit hook runs the same gate, and CI runs it again on every push.
 - Expected-output fixtures and `Cargo.toml` can't change without my explicit approval.

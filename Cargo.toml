@@ -2,6 +2,8 @@
 name = "payments-engine"
 version = "0.1.0"
 edition = "2024"
+# The oldest compiler with edition 2024. `cargo add` then picks versions that still build on it.
+rust-version = "1.85"
 
 [dependencies]
 
@@ -12,7 +14,8 @@ unsafe_code = "forbid"
 # Pedantic catches lossy casts, needless allocations and API smells. CI treats warnings as errors.
 pedantic = { level = "warn", priority = -1 }
 
-# Every panic path is a compile error outside tests (clippy.toml relaxes these for tests).
+# Clippy rejects the usual panic paths outside tests (clippy.toml relaxes these for tests).
+# Plain `cargo build` does not run these lints. The gate and CI do.
 unwrap_used = "deny"
 expect_used = "deny"
 panic = "deny"
@@ -20,6 +23,7 @@ todo = "deny"
 unimplemented = "deny"
 unreachable = "deny"
 indexing_slicing = "deny"
+string_slice = "deny"
 
 # Money: no floating point, no arithmetic that can silently overflow.
 float_arithmetic = "deny"
@@ -35,6 +39,10 @@ exit = "deny"
 # Exceptions must be visible and justified: #[expect(lint, reason = "...")] instead of #[allow].
 allow_attributes = "deny"
 allow_attributes_without_reason = "deny"
+
+[profile.dev]
+# `cargo run` uses this profile, and reading a large CSV unoptimized is several times slower.
+opt-level = 3
 
 [profile.release]
 # Integer overflow panics in release builds too, instead of wrapping silently.

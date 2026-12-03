@@ -23,12 +23,13 @@ else
   bad "git clone failed"
 fi
 
-step "No forbidden words in tracked files, commit messages or branch names"
-"$root/scripts/check-forbidden-words.sh" --all || bad "forbidden words found"
+step "No forbidden words in tracked files, the history or branch names"
+"$root/scripts/check-forbidden-words.sh" --all || bad "forbidden words found, or no word list to check against"
 
 step "Private material stays private"
 [[ -z "$(git -C "$root" ls-files .private)" ]] || bad ".private/ contains tracked files"
-git -C "$root" check-ignore -q .private/brief.pdf || bad ".private/ is not ignored"
+# Not brief.pdf: *.pdf is ignored everywhere, so it would pass without the .private/ rule.
+git -C "$root" check-ignore -q .private/forbidden-words.txt || bad ".private/ is not ignored"
 
 step "Docs are complete"
 grep -q '^## Assumptions' "$root/README.md" || bad "README.md has no Assumptions section"

@@ -166,6 +166,15 @@ def render(entries: list[dict], title: str, limit: int, prompt_label: str) -> st
 
         elif kind == "attachment":
             attachment = entry.get("attachment") or {}
+            if attachment.get("type") == "queued_command":
+                # A message that arrives while Claude is working is stored here, not as a user turn.
+                text = result_text(attachment.get("prompt"))
+                if (attachment.get("origin") or {}).get("kind") == "human":
+                    turn += 1
+                    out.append(f"## {turn}. {prompt_label}{side}, sent while Claude was working · {stamp}\n\n{text}\n")
+                else:
+                    out.append(collapsed(f"Context added by Claude Code{side}", text, limit))
+                continue
             name = attachment.get("displayPath") or attachment.get("filename") or ""
             out.append(f"_[attachment: {attachment.get('type', 'unknown')} {name}]_\n")
 

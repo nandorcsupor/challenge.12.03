@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # PreToolUse hook for the test-author subagent only (registered in its frontmatter).
-# It may not look at the implementation in src/, and it may write only under tests/.
-# Best effort: it checks the paths and commands Claude names, which covers normal use.
+# It may read and search only the spec and the tests, and write only under tests/.
+# The agent has no Bash on purpose: a command like `grep -r x .` prints src/ without naming it.
 set -uo pipefail
 
 input="$(cat)"
@@ -28,20 +28,19 @@ no_climb() {
 }
 
 case "$tool" in
-  Read)
-    raw="$(field .tool_input.file_path)"
-    no_climb "$raw"
-    p="$(rel "$raw")"
-    if [[ "$p" == src || "$p" == src/* ]]; then deny "the implementation in src/ is off limits"; fi
-    ;;
-  Grep | Glob)
-    raw="$(field .tool_input.path)"
-    if [[ -z "$raw" ]]; then deny "give a path inside tests/, .private/ or README.md"; fi
+  Read | Grep | Glob)
+    raw="$(field '.tool_input.file_path // .tool_input.path')"
     no_climb "$raw"
     case "$(rel "$raw")" in
-      tests | tests/* | .private | .private/* | README.md) ;;
-      *) deny "search only tests/, .private/ or README.md" ;;
+      tests | tests/* | README.md | .private/brief.pdf) ;;
+      *) deny "read and search only tests/, README.md and .private/brief.pdf" ;;
     esac
+    # An absolute or climbing Glob pattern would leave the search path again.
+    if [[ "$tool" == Glob ]]; then
+      pattern="$(field .tool_input.pattern)"
+      no_climb "$pattern"
+      if [[ "$pattern" == /* ]]; then deny "use a pattern relative to the search path"; fi
+    fi
     ;;
   Write | Edit)
     raw="$(field .tool_input.file_path)"
@@ -49,11 +48,6 @@ case "$tool" in
     p="$(rel "$raw")"
     if [[ "$p" != tests/* ]]; then deny "write only under tests/"; fi
     ;;
-  Bash)
-    cmd="$(field .tool_input.command)"
-    if grep -Eq '(^|[^[:alnum:]_.-])src(/|[[:space:]]|$)' <<<"$cmd"; then
-      deny "commands may not touch src/"
-    fi
-    ;;
+  *) deny "the tool ${tool:-(none)} is not allowed" ;;
 esac
 exit 0
