@@ -124,16 +124,16 @@ Two kinds of rows change no balance, and both are reported on stderr:
 
 - **Sample files:** every input in `tests/fixtures` comes with the exact output it has to give. [CASES.md](tests/fixtures/CASES.md) says which rule each client stands for and shows the arithmetic behind the balances, so they can be checked by hand. They were worked out from the rules, not copied from the program. `tests/cli.rs` runs the program on all of these files, and also checks the exit codes and the messages on stderr.
 - **Unit tests** are next to the code. They cover what the sample files do not show, such as the reason why a row is declined, all nine cells of the state table, or a read that fails halfway.
-- **Property tests** in `tests/properties.rs` use random input. A small model works out which transactions have to go through and what the balances must be, and the engine has to agree with it. Random files must never crash the program, and the same file must always give the same output.
+- **Property tests** in `tests/properties.rs` use random input. A small model decides for every transaction whether it has to go through, using the balances before it. At the end it adds up the balances without the program's arithmetic, and the engine has to agree with both. Random files must never crash the program, and the same file must always give the same output.
 
-To see whether these tests would notice a mistake, 78 mistakes were made on purpose in a copy of the program, one at a time, such as a dispute that does not lower `available`. Each of them made at least one test fail.
+To see whether these tests would notice a mistake, 78 mistakes were made on purpose in a copy of the program, one at a time, such as a dispute that does not lower `available`. At first, 12 of them went unnoticed, because the model took over the engine's decisions. Now it makes its own, and each of the 78 makes at least one test fail.
 
 The types rule out some mistakes before any test runs:
 
 - A dispute, resolve or chargeback has no amount.
 - Only accepted deposits are stored, so a dispute cannot reach a withdrawal or a declined deposit.
 - The fields of an account are private, and the only function that changes a balance sets all three. So the total is always `available` plus `held`.
-- The matches over action and state have no catch-all arm, so a new one does not compile until it is handled.
+- The matches over action and state have no catch-all arm, so the compiler asks what a new action does to the balances and what a new state allows.
 
 `scripts/gate.sh` runs the tests together with the format check and Clippy. CI does the same on every push to `main`, and also builds and tests with Rust 1.85.
 
