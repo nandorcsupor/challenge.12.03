@@ -226,7 +226,10 @@ mod tests {
         for (problem, header) in [
             ("empty file", ""),
             ("missing column", "type,client,tx"),
-            ("misspelled column", "Type,client,tx,amount"),
+            ("misspelled type", "Type,client,tx,amount"),
+            ("misspelled client", "type,Client,tx,amount"),
+            ("misspelled tx", "type,client,Tx,amount"),
+            ("tx instead of amount", "type,client,tx,tx"),
             ("extra column", "type,client,tx,amount,note"),
             ("repeated column", "type,client,tx,tx,amount"),
             ("no header", "deposit,1,2,5"),
