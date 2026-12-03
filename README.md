@@ -68,7 +68,7 @@ TODO: no panics outside tests and how that is enforced; error handling; checked 
 
 TODO: streaming, what is kept in memory and why, the measured time and peak memory on a generated 10-million-row file.
 
-### Serving it over many concurrent TCP streams
+### Running it as a server
 
 TODO: the sharded single-writer design, backpressure, and the tx-ID uniqueness tradeoff.
 
