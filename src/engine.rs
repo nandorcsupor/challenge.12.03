@@ -1,7 +1,8 @@
-//! The transactions, the accounts and the rules that change them.
+//! The transactions and the rules for applying them to the accounts.
 
 use std::collections::BTreeMap;
 
+use crate::account::Account;
 use crate::amount::Amount;
 
 /// The ID of a client.
@@ -26,15 +27,6 @@ pub enum Action {
     Dispute,
     Resolve,
     Chargeback,
-}
-
-/// The funds of one client.
-#[derive(Debug, Default, PartialEq, Eq)]
-pub struct Account {
-    pub available: Amount,
-    pub held: Amount,
-    pub total: Amount,
-    pub locked: bool,
 }
 
 /// Applies transactions to the accounts of all clients.

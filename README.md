@@ -22,7 +22,8 @@ The program reads one row at a time, applies it to the engine and prints the bal
 | `lib` | `run`, the loop from input to output. It takes any reader and writer, so a test can pass in a reader that fails halfway. |
 | `amount` | `Amount`, exact decimal money with checked arithmetic. |
 | `reader` | Turns CSV rows into transactions, or says why a row is malformed. |
-| `engine` | The transaction types, the accounts and deposits, and the rules that change them. No I/O. |
+| `account` | `Account`, the balances of one client. One function sets them all. |
+| `engine` | The transaction types, all accounts and deposits, and the rules that change them. No I/O. |
 | `writer` | Prints the accounts as CSV. |
 
 The engine takes one transaction at a time. It applies it or returns the reason it was declined, and a declined transaction never changes a balance. A deposit is always in one of three states, and this is what each action does to it:
@@ -37,7 +38,7 @@ The types rule out some mistakes:
 
 - A dispute, resolve or chargeback has no amount.
 - Only accepted deposits are stored, so a dispute cannot reach a withdrawal or a declined deposit.
-- The balances of an account are only set together, in one place that works out the total from `available` and `held`, so the three cannot drift apart.
+- The fields of an account are private, and the only function that changes a balance sets all three. So the total is always `available` plus `held`.
 - The matches over action and state have no catch-all arm, so a new one does not compile until it is handled.
 
 `run` tells three error types apart, so a failed read cannot be skipped like a bad row:

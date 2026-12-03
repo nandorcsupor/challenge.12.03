@@ -1,5 +1,6 @@
 //! Reads client transactions and works out the balance of every account.
 
+pub mod account;
 pub mod amount;
 pub mod engine;
 pub mod reader;

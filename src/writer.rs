@@ -3,7 +3,8 @@
 use std::collections::BTreeMap;
 use std::io::Write;
 
-use crate::engine::{Account, ClientId};
+use crate::account::Account;
+use crate::engine::ClientId;
 
 /// Writes a header and one line per account.
 ///
@@ -19,10 +20,10 @@ pub fn write_accounts(
     for (client, account) in accounts {
         csv.write_record([
             client.to_string(),
-            account.available.to_string(),
-            account.held.to_string(),
-            account.total.to_string(),
-            account.locked.to_string(),
+            account.available().to_string(),
+            account.held().to_string(),
+            account.total().to_string(),
+            account.locked().to_string(),
         ])?;
     }
     // Dropping the writer flushes it too, but then a full disk goes unnoticed.
