@@ -58,8 +58,10 @@ pub fn run(input: impl Read, output: impl Write) -> Result<(), Error> {
 
 /// Reports a skipped row. The number does not count the header and blank lines.
 fn report_skipped(number: u64, reason: &impl Display) {
+    // Stderr has no buffer, so `writeln!` would write every part of the message on its own.
+    let message = format!("row {number} skipped: {reason}\n");
     // `eprintln!` would panic if nobody reads stderr any more.
-    let _ = writeln!(io::stderr(), "row {number} skipped: {reason}");
+    let _ = io::stderr().write_all(message.as_bytes());
 }
 
 #[cfg(test)]
