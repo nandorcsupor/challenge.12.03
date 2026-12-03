@@ -104,7 +104,8 @@ Two kinds of rows change no balance, and both are reported on stderr:
 | Values are in quotes | A matching pair of quotes is removed. An unclosed quote makes its own row malformed, unless it is in an amount that is ignored. | A file with every value quoted is valid CSV. An unclosed quote must not swallow the lines after it, which would also pull the rest of the file into memory. |
 | A dispute, resolve or chargeback row leaves out the last comma | Accepted, as long as the missing value is the amount. | The amount would be empty anyway. |
 | A row has more than four values | Malformed. | The usual cause is a comma inside the amount, and `1,000.50` would be booked as 1. |
-| A value contains a carriage return | It stays part of the value, because only a line feed ends a row. | `1\r000` would otherwise be booked as 1, followed by a broken row. |
+| A value contains a carriage return | It stays part of the value, because only a line feed or the end of the file ends a row. | `1\r000` would otherwise be booked as 1, followed by a broken row. |
+| The last row has no line break | Accepted. | Many programs leave it out. The price is that a file which was cut off in its last amount looks like a complete one: `1000.50` cut after `1000` is booked as 1000. |
 | A row is not valid UTF-8 | Only that row is malformed, wherever the bad bytes are, even in an amount that would be ignored. | Damaged bytes mean that the rest of the row cannot be trusted either. The rows after it can still be read. |
 | The file has empty lines, or lines with only whitespace | Skipped without a message, and not counted as rows. | They carry no data, and a stray one after the header should not look like a malformed row. |
 
@@ -200,7 +201,7 @@ The engine does no I/O, so it could sit behind a server with one change: its sto
 - **Backpressure:** rows travel to the shards through bounded channels. When a shard falls behind, its channel fills up, the connection stops reading and TCP slows the sender down. Rows also need a maximum length, because a line that never ends would fill the memory.
 - **Order:** rows keep their order within a connection, but not between connections. All rows of a client have to come through the same one.
 - **Repeated IDs:** a replayed row names the same client, so it reaches the same shard and is declined there. If two clients use the same ID, the file version declines the second one. With the ID alone as the key, a server would only do that if the two share a shard. With client and ID as the key, both always go through. Declining the second one every time would need a check that all shards share, only to catch IDs that should not repeat in the first place.
-- **Broken connections:** a file that cannot be read to the end gives no result, but a server has already applied the rows it received. After a break it finishes the rows it has taken and tells the sender where to continue. Sending everything again is not safe, because disputes, resolves and chargebacks have no ID of their own, so a second copy of them can go through.
+- **Broken connections:** a file that cannot be read to the end gives no result, but a server has already applied the rows it received. After a break it finishes the rows it has taken and tells the sender where to continue. Sending everything again is not safe, because disputes, resolves and chargebacks have no ID of their own, so a second copy of them can go through. A connection can also close in the middle of a row, so only rows that end with a line break count.
 - **Crashes:** the state is only in memory. To survive a crash, the server would have to write each row to a log on disk before it applies it.
 
 ## AI usage
