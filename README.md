@@ -192,7 +192,7 @@ Deposits take the most, about 30 to 60 bytes each, depending on how full the has
 
 If every possible transaction ID were a deposit, the table would take 200 GiB, and 300 GiB while it grows. If the memory runs out, the program is stopped and stdout stays empty, because the balances are only printed at the end.
 
-A system of that size would need an on-disk index or an embedded key-value store for the deposits, clients split over several machines, and a way to forget deposits that can no longer be disputed. The last one needs dates, which this input does not have.
+At that size, the first step would be to keep the deposits in an embedded key-value store on disk, which one machine can handle. Splitting the clients over several machines would come next, if one is too slow. A system that runs for years also has to forget deposits that can no longer be disputed. That needs dates, which this input does not have.
 
 ### Running it as a server
 
