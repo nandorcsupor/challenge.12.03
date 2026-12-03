@@ -141,13 +141,15 @@ The types rule out some mistakes before any test runs:
 
 Nothing in the code is dangerous: there is no `unsafe`, no network, and the one file it opens is only read.
 
-**Errors** come in three types, so that a failed read cannot be skipped like a bad row:
+**Errors:** `run` tells three types apart, so that a failed read cannot be skipped like a bad row:
 
 | Type | Comes from | What `run` does with it |
 | --- | --- | --- |
 | `Malformed` | `reader` | Reports the row on stderr and carries on. |
 | `Declined` | `engine` | Reports the row on stderr and carries on. |
 | `Error` | `reader` and `run`: a wrong header, a failed read or write, or only malformed rows | Stops. `main` prints it on stderr and exits with 1. |
+
+A wrong command line or a file that cannot be opened never gets as far as `run`. `main` reports it and exits with 1 too.
 
 The balances are printed after the last row, so a run that stops halfway prints none. Half a result would look like a complete one.
 
@@ -160,7 +162,7 @@ The balances are printed after the last row, so a run that stops halfway prints 
 Two choices come with a risk:
 
 - **Memory:** every accepted deposit stays in memory, because it can be disputed until the last row. [Efficiency](#efficiency) says how much that takes.
-- **Interpretation:** two decisions could also have gone the other way, and both change balances. A dispute on a withdrawal is declined, and a locked account still takes disputes, resolves and chargebacks. The reasons are under [Disputes and locked accounts](#disputes-and-locked-accounts).
+- **Interpretation:** some of the [assumptions](#assumptions) change balances. Two of them are the most likely to be read the other way: a dispute on a withdrawal is declined, and a locked account still takes disputes, resolves and chargebacks. The reasons are under [Disputes and locked accounts](#disputes-and-locked-accounts).
 
 ## Efficiency
 
