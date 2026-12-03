@@ -14,6 +14,34 @@ TODO: input and output format in two lines; where rejected rows are reported.
 
 TODO: the module map (one line per module) and the engine's state machine.
 
+The program reads one row at a time, applies it to the engine and prints the balances when the file ends.
+
+| Module | Job |
+| --- | --- |
+| `main` | Takes the path, opens the file and turns the result into an exit code. |
+| `lib` | `run`, the loop from input to output. It takes any reader and writer, so a test can pass in a reader that fails halfway. |
+| `amount` | `Amount`, exact decimal money with checked arithmetic. |
+| `transaction` | The types that the reader and the engine share: `ClientId`, `TxId` and `Transaction`. |
+| `reader` | Turns CSV rows into transactions, or says why a row is malformed. |
+| `engine` | The accounts, the deposits and the rules that change them. No I/O. |
+| `writer` | Prints the accounts as CSV. |
+
+The engine takes one transaction at a time. It applies it or returns the reason it was declined, and a declined transaction never changes a balance. A deposit is always in one of three states, and this is what each action does to it:
+
+| State | Dispute | Resolve | Chargeback |
+| --- | --- | --- | --- |
+| Settled | Disputed | declined | declined |
+| Disputed | declined | Settled | Charged back, and the account is locked |
+| Charged back | declined | declined | declined |
+
+The types rule out some mistakes:
+
+- A dispute, resolve or chargeback has no amount.
+- Only accepted deposits are stored, so a dispute cannot reach a withdrawal or a declined deposit.
+- An account stores `available` and `held`. The total is always calculated, so the three cannot drift apart.
+- A malformed row and a file that cannot be read are different error types, so a failed read cannot be skipped like a bad row.
+- The match over state and action has no catch-all arm, so a new state or action does not compile until it is handled.
+
 ## Assumptions
 
 These are the choices behind the program's behaviour where more than one answer would be reasonable.
@@ -68,9 +96,28 @@ TODO: no panics outside tests and how that is enforced; error handling; checked 
 
 TODO: streaming, what is kept in memory and why, the measured time and peak memory on a generated 10-million-row file.
 
+Rows are read one at a time and dropped once they are applied, so a longer file does not need more memory for reading. The engine keeps only what a later row can refer to:
+
+- **Accepted deposits:** ID, client, amount and state, because any of them can be disputed later.
+- **Withdrawals and declined deposits:** only the ID, to recognise a repeat.
+- **Accounts:** one per client, so at most 65,536.
+
+Deposits take the most. Each one needs 24 bytes plus its share of the free space in the hash table, which makes 29 to 57 bytes, and up to 86 for a moment while the table grows. If every possible transaction ID were a deposit, that would be about 215 GB, and about 320 GB during the last growth step.
+
+A system of that size would need an on-disk index or an embedded key-value store for the deposits, clients split over several machines, and a way to forget deposits that can no longer be disputed. The last one needs dates, which this input does not have.
+
 ### Running it as a server
 
 TODO: the sharded single-writer design, backpressure, and the tx-ID uniqueness tradeoff.
+
+The engine does no I/O, so it could sit behind a server. This is a design only, there is no code for it.
+
+- **Connections:** each connection gets its own `tokio` task, which reads its rows, checks them and passes them on. When its input ends, it asks for its clients' balances through the same channels, so the answer includes every row it sent.
+- **Accounts:** clients are split over N shards by `client % N`. A shard is one task that owns the accounts and deposits of its clients, so nothing needs a lock.
+- **Backpressure:** rows travel to the shards through bounded channels. When a shard falls behind, its channel fills up, the connection stops reading and TCP slows the sender down. Rows also need a maximum length, because a line that never ends would fill the memory.
+- **Order:** rows keep their order within a connection, but not between connections. All rows of a client have to come through the same one.
+- **Repeated IDs:** a shard cannot see the IDs of other shards, so it checks for repeats per client. A replayed row names the same client and is still declined. If two clients use the same ID, both rows go through, while the file version declines the second. They are separate transactions, and a dispute names its client, so it still reaches the right one. A check across all clients would need a shared set of IDs that every deposit and withdrawal passes first. If something failed between that check and the shard, the ID would be used up without the money having moved, and sending the row again would not help.
+- **Broken connections:** a file that cannot be read to the end gives no result, but a server has already applied the rows it received. Deposits and withdrawals are safe to send again because of their IDs. Disputes, resolves and chargebacks have no ID of their own, so the server has to tell the sender which row it applied last.
 
 ## AI usage
 
