@@ -32,8 +32,10 @@ I used AI tools throughout this exercise, as the brief allows. I planned the wor
 
 | Suggestion | Source | Why I rejected it |
 | --- | --- | --- |
-| Treat a closed stdout (`>&-`) as a failed write, because the program exits with 0 although nothing was written | `spec-auditor` | Rust opens `/dev/null` in place of a closed stdout when a program starts, so the write does succeed. A normal `> output.csv` never triggers it, and a workaround would cost more than it gives. |
+| Treat a closed stdout (`>&-`) as a failed write, because the program exits with 0 although nothing was written | `spec-auditor`, in two reviews | Rust opens `/dev/null` in place of a closed stdout when a program starts, so the write does succeed. A normal `> output.csv` never triggers it, and a workaround would cost more than it gives. |
 | Delete the TODO line above the module map in `README.md`, because the map was already there | `architect` | The section was still a draft. Its TODO stays until the section is finished, and `scripts/ship-check.sh` fails as long as one is left. |
+| Replace the fixture runner's own diff by printing the expected and the actual output below each other | `architect` | I had asked for a readable diff. It takes about 20 lines and puts the expected and the actual line of a client right below each other, so a wrong number is easy to spot. |
+| Delete the unit test `books_the_largest_amount`, because the `amounts` fixture tests the same limit | `architect` | The limit is a rule about money, so both sides of it stay tested in the engine itself. The `rust-reviewer` counted the test as useful. |
 
 ## Transcripts
 
