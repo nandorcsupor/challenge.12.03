@@ -2,14 +2,14 @@
 //!
 //! Every test tries 256 cases. `PROPTEST_CASES=10000 cargo test --test properties` tries more.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::process::{Command, Output};
 use std::{fs, io};
 
 use payments_engine::account::Account;
 use payments_engine::amount::Amount;
-use payments_engine::engine::{Action, ClientId, Engine, Transaction};
+use payments_engine::engine::{Action, ClientId, Engine, Transaction, TxId};
 use proptest::collection::vec;
 use proptest::prelude::*;
 use proptest::sample::{Index, select};
@@ -43,7 +43,7 @@ fn transactions() -> impl Strategy<Value = Vec<Transaction>> {
         1 => Just(Action::Chargeback),
     ];
     let odd = prop::bool::weighted(0.1);
-    vec((action, 1..=2_u16, any::<Index>(), odd), 0..80).prop_map(|choices| {
+    vec((action, 1..=2_u16, any::<Index>(), odd), 0..200).prop_map(|choices| {
         let mut transactions = Vec::<Transaction>::new();
         for (tx, (action, client, index, odd)) in (1..).zip(choices) {
             let has_own_id = matches!(action, Action::Deposit(_) | Action::Withdrawal(_));
@@ -148,16 +148,36 @@ proptest! {
     }
 
     #[test]
-    fn balances_match_the_accepted_transactions(transactions in transactions()) {
-        // In ten-thousandths, so that the sums do not use the arithmetic of the program.
+    fn decisions_and_balances_match_a_simple_model(transactions in transactions()) {
+        // In ten-thousandths, so that the model does not use the arithmetic of the program.
         let units = |amount: Amount| amount.to_string().replace('.', "").parse::<i128>().unwrap();
+        let in_range = |amount| (1..=10_i128.pow(19)).contains(&units(amount));
         let mut engine = Engine::default();
+        let mut used_ids = HashSet::new();
         // Every accepted deposit and withdrawal, with the last accepted action on it. That action
         // says where the money is now.
-        let mut booked = HashMap::new();
+        let mut booked = HashMap::<TxId, (ClientId, i128, Action)>::new();
         for transaction in transactions {
-            if engine.process(transaction).is_ok() {
-                let Transaction { client, tx, action } = transaction;
+            let Transaction { client, tx, action } = transaction;
+            let before = account(&engine, client);
+            let last = match booked.get(&tx) {
+                Some((owner, _, last)) if *owner == client => Some(*last),
+                _ => None,
+            };
+            // The model decides for itself. Otherwise a wrong refusal would go unnoticed.
+            let goes_through = match action {
+                Action::Deposit(amount) => {
+                    used_ids.insert(tx) && in_range(amount) && !before.locked()
+                }
+                Action::Withdrawal(amount) => {
+                    let funds = amount <= before.available();
+                    used_ids.insert(tx) && in_range(amount) && !before.locked() && funds
+                }
+                Action::Dispute => matches!(last, Some(Action::Deposit(_) | Action::Resolve)),
+                Action::Resolve | Action::Chargeback => last == Some(Action::Dispute),
+            };
+            prop_assert_eq!(engine.process(transaction).is_ok(), goes_through, "{:?}", transaction);
+            if goes_through {
                 match action {
                     Action::Deposit(amount) | Action::Withdrawal(amount) => {
                         booked.insert(tx, (client, units(amount), action));
