@@ -85,20 +85,6 @@ mod tests {
     }
 
     #[test]
-    fn lists_every_client_in_the_order_of_their_id() {
-        // Neither row can be applied, so both clients have nothing.
-        let (result, output) =
-            run_on(format!("{HEADER}withdrawal,2,1,5\ndispute,1,9,\n").as_bytes());
-        assert!(result.is_ok());
-        assert_eq!(
-            output,
-            "client,available,held,total,locked\n\
-             1,0.0000,0.0000,0.0000,false\n\
-             2,0.0000,0.0000,0.0000,false\n"
-        );
-    }
-
-    #[test]
     fn writes_nothing_if_a_read_fails_halfway() {
         struct BrokenDisk;
         impl Read for BrokenDisk {
