@@ -59,14 +59,6 @@ The types rule out some mistakes:
 - The fields of an account are private, and the only function that changes a balance sets all three. So the total is always `available` plus `held`.
 - The matches over action and state have no catch-all arm, so a new one does not compile until it is handled.
 
-`run` tells three error types apart, so a failed read cannot be skipped like a bad row:
-
-| Type | Comes from | What `run` does with it |
-| --- | --- | --- |
-| `Malformed` | `reader` | Reports the row on stderr and carries on. |
-| `Declined` | `engine` | Reports the row on stderr and carries on. |
-| `Error` | `reader` and `run`: a wrong header, a failed read or write, or only malformed rows | Stops. `main` prints it on stderr and exits with 1. |
-
 ## Assumptions
 
 These are the choices behind the program's behaviour where more than one answer would be reasonable.
@@ -116,7 +108,28 @@ TODO: how the tests prove the behaviour (unit tests, fixture cases, property tes
 
 ## Safety and robustness
 
-TODO: no panics outside tests and how that is enforced; error handling; checked arithmetic.
+Nothing in the code is dangerous: there is no `unsafe`, no network, and the one file it opens is only read.
+
+**Errors** come in three types, so that a failed read cannot be skipped like a bad row:
+
+| Type | Comes from | What `run` does with it |
+| --- | --- | --- |
+| `Malformed` | `reader` | Reports the row on stderr and carries on. |
+| `Declined` | `engine` | Reports the row on stderr and carries on. |
+| `Error` | `reader` and `run`: a wrong header, a failed read or write, or only malformed rows | Stops. `main` prints it on stderr and exits with 1. |
+
+The balances are printed after the last row, so a run that stops halfway prints none. Half a result would look like a complete one.
+
+**Panics:** outside tests, Clippy rejects `unwrap`, `expect`, `panic!`, indexing and unchecked arithmetic, and the code has no exceptions from that. The property tests also try files with random bytes, and none of them may crash the program.
+
+**Money** is never a float. `Amount` returns `None` instead of a sum that would not be exact. That cannot even happen: a deposit is at most 10^15 and there are 2^32 transaction IDs, so no balance reaches the 7.9 × 10^24 where `rust_decimal` would start to round.
+
+**Text from the file** is escaped in every message, so a broken file cannot send control characters to the terminal.
+
+Two choices come with a risk:
+
+- **Memory:** every accepted deposit stays in memory, because it can be disputed until the last row. [Efficiency](#efficiency) says how much that takes.
+- **Interpretation:** two decisions could also have gone the other way, and both change balances. A dispute on a withdrawal is declined, and a locked account still takes disputes, resolves and chargebacks. The reasons are under [Assumptions](#assumptions).
 
 ## Efficiency
 
