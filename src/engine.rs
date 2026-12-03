@@ -296,7 +296,7 @@ mod tests {
 
     #[test]
     fn declines_an_amount_that_is_zero_negative_or_above_the_limit() {
-        // Withdrawing zero would leave the same balance, so no fixture can show that it is declined.
+        // Withdrawing zero leaves the same balance, so no fixture can show that it is declined.
         for value in ["0", "-5", "1000000000000000.0001"] {
             let mut engine = Engine::default();
             let declined = Err(Declined::AmountOutOfRange(amount(value)));
